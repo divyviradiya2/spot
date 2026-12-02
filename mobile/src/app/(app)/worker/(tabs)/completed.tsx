@@ -21,8 +21,10 @@ import {
   ErrorView,
   GroupedRow,
   GroupedSection,
+  LifecycleProgressBar,
   Screen,
   Spinner,
+  StatusIndicator,
   formatRelativeTime,
   palette
 } from '@/components/ui';
@@ -104,13 +106,21 @@ export default function WorkerCompleted() {
                         <Text style={styles.location} numberOfLines={1}>
                           {r.location_name ?? 'Campus Location'}
                         </Text>
-                        {r.approved_at ? (
-                          <Text style={styles.time}>{formatRelativeTime(r.approved_at)}</Text>
+                        {r.verified_at ? (
+                          <Text style={styles.time}>{formatRelativeTime(r.verified_at)}</Text>
                         ) : null}
                       </View>
                       <Text style={styles.desc} numberOfLines={2}>
                         {r.completion_note ?? r.description}
                       </Text>
+                      <View style={{ marginTop: 4 }}>
+                        <StatusIndicator
+                          status="completed"
+                          compact
+                          timestamp={r.verified_at}
+                        />
+                        <LifecycleProgressBar status="completed" />
+                      </View>
                     </View>
                   </View>
                 </GroupedRow>

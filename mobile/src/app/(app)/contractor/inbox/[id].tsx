@@ -20,6 +20,7 @@ import {
   ErrorView,
   GroupedRow,
   GroupedSection,
+  LifecycleTimeline,
   PrimaryButton,
   Screen,
   SecondaryButton,
@@ -27,7 +28,7 @@ import {
   Spinner,
   StatusIndicator,
   ZoomableImage,
-  formatRelativeTime,
+  getLatestMilestoneTimestamp,
   palette
 } from '@/components/ui';
 
@@ -131,7 +132,10 @@ export default function InboxDetail() {
               <GroupedRow>
                 <View style={styles.kvRow}>
                   <Text style={styles.kvLabel}>Status</Text>
-                  <StatusIndicator status={task.status} />
+                  <StatusIndicator
+                    status={task.status}
+                    timestamp={getLatestMilestoneTimestamp(task.status, task)}
+                  />
                 </View>
               </GroupedRow>
               <GroupedRow>
@@ -149,12 +153,12 @@ export default function InboxDetail() {
                     {task.student_name ? `Reported by ${task.student_name}` : 'Report Description'}
                   </Text>
                   <Text style={styles.bodyText}>{task.description}</Text>
-                  {task.created_at ? (
-                    <Text style={styles.timeText}>{formatRelativeTime(task.created_at)}</Text>
-                  ) : null}
                 </View>
               </GroupedRow>
             </GroupedSection>
+
+            <SectionHeader title="Timeline" />
+            <LifecycleTimeline status={task.status} timeline={task} workerName={task.worker_name} />
 
             {task.image_url ? (
               <>

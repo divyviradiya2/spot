@@ -20,6 +20,7 @@ import {
   ErrorView,
   GroupedRow,
   GroupedSection,
+  LifecycleTimeline,
   PrimaryButton,
   Screen,
   SecondaryButton,
@@ -27,7 +28,8 @@ import {
   Spinner,
   StatusIndicator,
   ZoomableImage,
-  formatRelativeTime,
+  formatTimestamp,
+  getLatestMilestoneTimestamp,
   palette
 } from '@/components/ui';
 
@@ -138,7 +140,10 @@ export default function TaskDetail() {
               <GroupedRow>
                 <View style={styles.kvRow}>
                   <Text style={styles.kvLabel}>Status</Text>
-                  <StatusIndicator status={task.status} />
+                  <StatusIndicator
+                    status={task.status}
+                    timestamp={getLatestMilestoneTimestamp(task.status, task)}
+                  />
                 </View>
               </GroupedRow>
               <GroupedRow>
@@ -163,6 +168,9 @@ export default function TaskDetail() {
                 </View>
               </GroupedRow>
             </GroupedSection>
+
+            <SectionHeader title="Timeline" />
+            <LifecycleTimeline status={task.status} timeline={task} workerName={task.worker_name} />
 
             {task.image_url ? (
               <>
@@ -313,7 +321,7 @@ export default function TaskDetail() {
                           <Text style={styles.reviewTitle}>
                             {rev.review_type === 'report' ? 'Report' : 'Work'} {rev.decision}
                           </Text>
-                          <Text style={styles.timeText}>{formatRelativeTime(rev.created_at)}</Text>
+                          <Text style={styles.timeText}>{formatTimestamp(rev.created_at)}</Text>
                         </View>
                         {rev.remarks ? <Text style={styles.muted}>{rev.remarks}</Text> : null}
                       </View>

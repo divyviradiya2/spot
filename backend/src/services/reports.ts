@@ -1,5 +1,6 @@
 import { query, queryOne, withTransaction, lockReport, type Row } from '../lib/db.js';
 import { AppError } from '../lib/errors.js';
+import { TIMELINE_COMPUTED_COLUMNS, TIMELINE_JOINS } from './timeline.js';
 
 export type Report = Row;
 
@@ -26,13 +27,16 @@ export async function getReportById(reportId: string) {
   return queryOne<Row>(
     `SELECT r.*, l.name AS location_name, l.description AS location_description,
             u.name AS student_name,
+            w.name AS worker_name,
             ws.image_url AS last_image_url,
             ws.status AS last_submission_status,
             ws.description AS last_submission_description,
-            ws.approved_at AS completed_at
+            ws.approved_at AS completed_at,
+            ${TIMELINE_COMPUTED_COLUMNS}
      FROM reports r
      JOIN locations l ON l.id = r.location_id
      JOIN users u ON u.id = r.student_id
+     LEFT JOIN users w ON w.id = r.assigned_worker_id
      LEFT JOIN LATERAL (
        SELECT image_url, status, description, approved_at
        FROM work_submissions
@@ -40,6 +44,7 @@ export async function getReportById(reportId: string) {
        ORDER BY approved_at DESC NULLS LAST, submitted_at DESC
        LIMIT 1
      ) ws ON true
+     ${TIMELINE_JOINS}
      WHERE r.id = $1`,
     [reportId]
   );
@@ -48,9 +53,12 @@ export async function getReportById(reportId: string) {
 export async function listMyReports(studentId: string) {
   return query<Row>(
     `SELECT r.*, l.name AS location_name, l.description AS location_description,
-            ws.image_url AS last_image_url, ws.status AS last_submission_status
+            w.name AS worker_name,
+            ws.image_url AS last_image_url, ws.status AS last_submission_status,
+            ${TIMELINE_COMPUTED_COLUMNS}
      FROM reports r
      JOIN locations l ON l.id = r.location_id
+     LEFT JOIN users w ON w.id = r.assigned_worker_id
      LEFT JOIN LATERAL (
        SELECT image_url, status
        FROM work_submissions
@@ -58,6 +66,7 @@ export async function listMyReports(studentId: string) {
        ORDER BY approved_at DESC NULLS LAST, submitted_at DESC
        LIMIT 1
      ) ws ON true
+     ${TIMELINE_JOINS}
      WHERE r.student_id = $1
      ORDER BY r.created_at DESC`,
     [studentId]

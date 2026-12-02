@@ -1,5 +1,6 @@
 import { query, queryOne, withTransaction, lockReport, type Row } from '../lib/db.js';
 import { AppError } from '../lib/errors.js';
+import { TIMELINE_COLUMNS, TIMELINE_COMPUTED_COLUMNS, TIMELINE_JOINS } from './timeline.js';
 
 const ALLOWED_TASK_FILTERS = new Set([
   'approved',
@@ -15,10 +16,12 @@ export async function listIncomingReports() {
   return query<Row>(
     `SELECT r.id, r.status, r.description, r.image_url, r.created_at,
             l.name AS location_name, l.description AS location_description,
-            u.name AS student_name
+            u.name AS student_name,
+            ${TIMELINE_COLUMNS}
      FROM reports r
      JOIN locations l ON l.id = r.location_id
      JOIN users u ON u.id = r.student_id
+     ${TIMELINE_JOINS}
      WHERE r.status = 'pending'
      ORDER BY r.created_at ASC`
   );
@@ -27,7 +30,7 @@ export async function listIncomingReports() {
 /**
  * Assign an available worker to an approved report managed by this contractor.
  * Prevents double-booking: locks the worker's availability row, requires
- * is_available = TRUE and no active reports, then flips availability.
+ * is_available = TRUE and no active reports, then flips availability and stamps assigned_at.
  */
 export async function assignWorker(contractorId: string, reportId: string, workerId: string) {
   await withTransaction(async (client) => {
@@ -66,7 +69,7 @@ export async function assignWorker(contractorId: string, reportId: string, worke
 
     await client.query(
       `UPDATE reports
-       SET assigned_worker_id = $2, status = 'assigned', updated_at = NOW()
+       SET assigned_worker_id = $2, status = 'assigned', assigned_at = NOW(), updated_at = NOW()
        WHERE id = $1`,
       [reportId, workerId]
     );
@@ -108,7 +111,8 @@ export async function getContractorTask(contractorId: string, reportId: string) 
             pws.submitted_at AS latest_submission_at,
             aws.image_url AS approved_submission_image,
             aws.description AS approved_submission_description,
-            aws.approved_at AS approved_submission_at
+            aws.approved_at AS approved_submission_at,
+            ${TIMELINE_COMPUTED_COLUMNS}
      FROM reports r
      JOIN locations l ON l.id = r.location_id
      JOIN users u ON u.id = r.student_id
@@ -125,6 +129,7 @@ export async function getContractorTask(contractorId: string, reportId: string) 
        WHERE report_id = r.id AND status = 'approved'
        ORDER BY approved_at DESC NULLS LAST, submitted_at DESC LIMIT 1
      ) aws ON true
+     ${TIMELINE_JOINS}
      WHERE r.id = $1`,
     [reportId]
   );
@@ -170,7 +175,8 @@ export async function listContractorTasks(contractorId: string, status?: string)
               'submitted_at', ws.submitted_at,
               'approved_at', ws.approved_at
             ) ELSE NULL END AS pending_submission,
-            aws.image_url AS completed_image
+            aws.image_url AS completed_image,
+            ${TIMELINE_COLUMNS}
      FROM reports r
      JOIN locations l ON l.id = r.location_id
      JOIN users u ON u.id = r.student_id
@@ -187,6 +193,7 @@ export async function listContractorTasks(contractorId: string, status?: string)
        WHERE report_id = r.id AND status = 'approved'
        ORDER BY approved_at DESC NULLS LAST, submitted_at DESC LIMIT 1
      ) aws ON true
+     ${TIMELINE_JOINS}
      WHERE r.contractor_id = $1
        ${active ? `AND r.status IN ('approved', 'assigned', 'in_progress', 'work_submitted')` : `AND r.status = $2`}
      ORDER BY

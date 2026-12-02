@@ -1,5 +1,6 @@
 import { query, queryOne, withTransaction, lockReport, type Row } from '../lib/db.js';
 import { AppError } from '../lib/errors.js';
+import { TIMELINE_COLUMNS, TIMELINE_JOINS } from './timeline.js';
 
 export async function getMyTask(workerId: string) {
   return queryOne<Row>(
@@ -10,7 +11,8 @@ export async function getMyTask(workerId: string) {
             ws.description AS latest_submission_description,
             ws.status AS latest_submission_status,
             ws.submitted_at AS latest_submission_at,
-            CASE WHEN ws.status = 'rejected' THEN rr.remarks ELSE NULL END AS latest_rejection_remarks
+            CASE WHEN ws.status = 'rejected' THEN rr.remarks ELSE NULL END AS latest_rejection_remarks,
+            ${TIMELINE_COLUMNS}
      FROM reports r
      JOIN locations l ON l.id = r.location_id
      LEFT JOIN LATERAL (
@@ -24,6 +26,7 @@ export async function getMyTask(workerId: string) {
        WHERE report_id = r.id AND review_type = 'work' AND decision = 'rejected'
        ORDER BY created_at DESC LIMIT 1
      ) rr ON true
+     ${TIMELINE_JOINS}
      WHERE r.assigned_worker_id = $1 AND r.status IN ('assigned', 'in_progress', 'work_submitted')
      ORDER BY r.updated_at DESC
      LIMIT 1`,
@@ -44,7 +47,9 @@ export async function startTask(workerId: string, reportId: string) {
     }
     if (report.status === 'assigned') {
       await client.query(
-        `UPDATE reports SET status = 'in_progress', updated_at = NOW() WHERE id = $1`,
+        `UPDATE reports
+         SET status = 'in_progress', started_at = COALESCE(started_at, NOW()), updated_at = NOW()
+         WHERE id = $1`,
         [reportId]
       );
     }
@@ -81,9 +86,11 @@ export async function getWorkStatus(workerId: string, reportId: string) {
   const report = await queryOne<Row>(
     `SELECT r.id, r.assigned_worker_id, r.status, r.description, r.image_url AS complaint_image,
             r.created_at, r.updated_at,
-            l.name AS location_name, l.description AS location_description
+            l.name AS location_name, l.description AS location_description,
+            ${TIMELINE_COLUMNS}
      FROM reports r
      JOIN locations l ON l.id = r.location_id
+     ${TIMELINE_JOINS}
      WHERE r.id = $1`,
     [reportId]
   );
@@ -116,6 +123,13 @@ export async function getWorkStatus(workerId: string, reportId: string) {
     complaint_image: report.complaint_image,
     location_name: report.location_name,
     location_description: report.location_description,
+    reported_at: report.reported_at,
+    approved_at: report.approved_at,
+    assigned_at: report.assigned_at,
+    started_at: report.started_at,
+    cleaning_completed_at: report.cleaning_completed_at,
+    verified_at: report.verified_at,
+    rejected_at: report.rejected_at,
     submission,
     rejection_remarks: rejectionRemarks
   };
@@ -123,9 +137,10 @@ export async function getWorkStatus(workerId: string, reportId: string) {
 
 export async function listCompleted(workerId: string) {
   return query<Row>(
-    `SELECT r.id, r.description, r.image_url AS complaint_image,
+    `SELECT r.id, r.status, r.description, r.image_url AS complaint_image,
             l.name AS location_name, l.description AS location_description,
-            ws.image_url AS completed_image, ws.description AS completion_note, ws.approved_at
+            ws.image_url AS completed_image, ws.description AS completion_note,
+            ${TIMELINE_COLUMNS}
      FROM reports r
      JOIN locations l ON l.id = r.location_id
      LEFT JOIN LATERAL (
@@ -135,8 +150,9 @@ export async function listCompleted(workerId: string) {
        ORDER BY approved_at DESC NULLS LAST, submitted_at DESC
        LIMIT 1
      ) ws ON true
+     ${TIMELINE_JOINS}
      WHERE r.assigned_worker_id = $1 AND r.status = 'completed'
-     ORDER BY COALESCE(ws.approved_at, r.updated_at) DESC`,
+     ORDER BY COALESCE(tl_ver.verified_at, r.updated_at) DESC`,
     [workerId]
   );
 }

@@ -19,8 +19,10 @@ import {
   ErrorView,
   GroupedRow,
   GroupedSection,
+  LifecycleProgressBar,
   Screen,
   Spinner,
+  StatusIndicator,
   formatRelativeTime,
   palette
 } from '@/components/ui';
@@ -110,6 +112,14 @@ export default function ContractorInbox() {
                       {r.student_name ? (
                         <Text style={styles.meta}>Reported by {r.student_name}</Text>
                       ) : null}
+                      <View style={{ marginTop: 4 }}>
+                        <StatusIndicator
+                          status={r.status}
+                          compact
+                          timestamp={r.reported_at ?? r.created_at}
+                        />
+                        <LifecycleProgressBar status={r.status} />
+                      </View>
                     </View>
                   </View>
                 </GroupedRow>

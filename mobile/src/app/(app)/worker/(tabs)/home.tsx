@@ -18,13 +18,14 @@ import {
   ErrorView,
   GroupedRow,
   GroupedSection,
+  LifecycleTimeline,
   PrimaryButton,
   Screen,
   SectionHeader,
   Spinner,
   StatusIndicator,
   ZoomableImage,
-  formatRelativeTime,
+  getLatestMilestoneTimestamp,
   palette
 } from '@/components/ui';
 
@@ -120,7 +121,10 @@ export default function WorkerHome() {
               <GroupedRow>
                 <View style={styles.kvRow}>
                   <Text style={styles.kvLabel}>Status</Text>
-                  <StatusIndicator status={task.status} />
+                  <StatusIndicator
+                    status={task.status}
+                    timestamp={getLatestMilestoneTimestamp(task.status, task)}
+                  />
                 </View>
               </GroupedRow>
               <GroupedRow>
@@ -136,12 +140,12 @@ export default function WorkerHome() {
                 <View style={{ gap: 4 }}>
                   <Text style={styles.kvLabel}>Issue Description</Text>
                   <Text style={styles.bodyText}>{task.description}</Text>
-                  {task.created_at ? (
-                    <Text style={styles.timeText}>Assigned {formatRelativeTime(task.updated_at ?? task.created_at)}</Text>
-                  ) : null}
                 </View>
               </GroupedRow>
             </GroupedSection>
+
+            <SectionHeader title="Timeline" />
+            <LifecycleTimeline status={task.status} timeline={task} />
 
             {task.complaint_image ? (
               <>

@@ -20,6 +20,7 @@ import {
   ErrorView,
   GroupedRow,
   GroupedSection,
+  LifecycleTimeline,
   PrimaryButton,
   Screen,
   SectionHeader,
@@ -27,6 +28,7 @@ import {
   StatusIndicator,
   ZoomableImage,
   formatRelativeTime,
+  getLatestMilestoneTimestamp,
   palette
 } from '@/components/ui';
 import { PhotoPicker, type PickedPhoto } from '@/components/PhotoPicker';
@@ -135,7 +137,10 @@ export default function WorkerTaskWork() {
               <GroupedRow>
                 <View style={styles.kvRow}>
                   <Text style={styles.kvLabel}>Status</Text>
-                  <StatusIndicator status={status.report_status} />
+                  <StatusIndicator
+                    status={status.report_status}
+                    timestamp={getLatestMilestoneTimestamp(status.report_status, status)}
+                  />
                 </View>
               </GroupedRow>
               <GroupedRow>
@@ -154,6 +159,9 @@ export default function WorkerTaskWork() {
                 </View>
               </GroupedRow>
             </GroupedSection>
+
+            <SectionHeader title="Timeline" />
+            <LifecycleTimeline status={status.report_status} timeline={status} />
 
             {status.complaint_image ? (
               <>

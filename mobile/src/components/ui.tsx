@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { resolveImageUrl } from '@/services/api';
+import type { LifecycleTimestamps, ReportStatus } from '@/types';
 
 /* Restrained Apple / Linear neutral palette */
 export const palette = {
@@ -83,24 +84,265 @@ export function Screen({
   );
 }
 
-const STATUS_META: Record<string, { label: string; color: string }> = {
-  pending: { label: 'Pending Review', color: palette.warn },
-  approved: { label: 'Approved · Awaiting Assignment', color: palette.accent },
-  assigned: { label: 'Assigned', color: palette.accent },
-  in_progress: { label: 'In Progress', color: palette.warn },
-  work_submitted: { label: 'Work Submitted', color: palette.accent },
-  completed: { label: 'Completed', color: palette.success },
-  rejected: { label: 'Rejected', color: palette.danger }
+const STATUS_META: Record<string, { label: string; color: string; step: number }> = {
+  pending: { label: 'Reported · Pending Approval', color: palette.warn, step: 1 },
+  approved: { label: 'Approved · Awaiting Assignment', color: palette.accent, step: 2 },
+  assigned: { label: 'Worker Assigned', color: palette.accent, step: 3 },
+  in_progress: { label: 'Cleaning Started', color: palette.warn, step: 4 },
+  work_submitted: { label: 'Cleaning Completed · Unverified', color: palette.accent, step: 5 },
+  completed: { label: 'Verified', color: palette.success, step: 6 },
+  rejected: { label: 'Rejected', color: palette.danger, step: 2 }
 };
 
-export function StatusIndicator({ status, compact }: { status: string; compact?: boolean }) {
-  const meta = STATUS_META[status] ?? { label: status.replace(/_/g, ' '), color: palette.textSecondary };
-  const label = compact && status === 'approved' ? 'Approved' : meta.label;
+const COMPACT_STATUS_LABEL: Record<string, string> = {
+  pending: 'Reported',
+  approved: 'Approved',
+  assigned: 'Worker Assigned',
+  in_progress: 'Cleaning Started',
+  work_submitted: 'Cleaning Completed',
+  completed: 'Verified',
+  rejected: 'Rejected'
+};
+
+/** Picks the most recent milestone timestamp matching the report's current state. */
+export function getLatestMilestoneTimestamp(
+  status: string,
+  t?: LifecycleTimestamps & { created_at?: string | null; updated_at?: string | null }
+): string | null {
+  if (!t) return null;
+  switch (status) {
+    case 'completed':
+      return t.verified_at ?? t.cleaning_completed_at ?? t.updated_at ?? t.reported_at ?? null;
+    case 'work_submitted':
+      return t.cleaning_completed_at ?? t.updated_at ?? t.started_at ?? null;
+    case 'in_progress':
+      return t.started_at ?? t.updated_at ?? t.assigned_at ?? null;
+    case 'assigned':
+      return t.assigned_at ?? t.updated_at ?? t.approved_at ?? null;
+    case 'approved':
+      return t.approved_at ?? t.updated_at ?? t.reported_at ?? null;
+    case 'rejected':
+      return t.rejected_at ?? t.updated_at ?? t.reported_at ?? null;
+    case 'pending':
+    default:
+      return t.reported_at ?? t.created_at ?? null;
+  }
+}
+
+export function StatusIndicator({
+  status,
+  compact,
+  timestamp
+}: {
+  status: string;
+  compact?: boolean;
+  timestamp?: string | null;
+}) {
+  const meta = STATUS_META[status] ?? {
+    label: status.replace(/_/g, ' '),
+    color: palette.textSecondary,
+    step: 0
+  };
+  const label = compact ? (COMPACT_STATUS_LABEL[status] ?? meta.label) : meta.label;
+  const rel = timestamp ? formatRelativeTime(timestamp) : '';
+
   return (
     <View style={styles.statusWrap}>
       <View style={[styles.statusDot, { backgroundColor: meta.color }]} />
-      <Text style={[styles.statusText, { color: meta.color }]}>{label}</Text>
+      <Text style={[styles.statusText, { color: meta.color }]} numberOfLines={1}>
+        {label}
+      </Text>
+      {rel ? <Text style={styles.statusTime}>· {rel}</Text> : null}
     </View>
+  );
+}
+
+/**
+ * Silent 6-segment hairline progress indicator for list cards.
+ * Communicates exact stage progression (Reported -> Approved -> Assigned -> Started -> Completed -> Verified)
+ * without pill badges or visual clutter.
+ */
+export function LifecycleProgressBar({ status }: { status: ReportStatus | string }) {
+  const meta = STATUS_META[status] ?? { step: 1, color: palette.accent };
+  const isRejected = status === 'rejected';
+  const activeColor =
+    status === 'completed'
+      ? palette.success
+      : isRejected
+      ? palette.danger
+      : palette.accent;
+
+  return (
+    <View style={styles.progressTrack} accessibilityLabel={`Stage ${meta.step} of 6`}>
+      {[1, 2, 3, 4, 5, 6].map((idx) => {
+        const filled = idx <= meta.step;
+        return (
+          <View
+            key={idx}
+            style={[
+              styles.progressSegment,
+              filled ? { backgroundColor: activeColor } : { backgroundColor: palette.border }
+            ]}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+interface TimelineStep {
+  key: string;
+  label: string;
+  detail?: string | null;
+  timestamp?: string | null;
+  state: 'done' | 'active' | 'pending' | 'rejected';
+}
+
+/** Vertical Apple-style 6-stage lifecycle timeline with exact timestamps. */
+export function LifecycleTimeline({
+  status,
+  timeline,
+  workerName
+}: {
+  status: ReportStatus | string;
+  timeline: LifecycleTimestamps & { created_at?: string | null };
+  workerName?: string | null;
+}) {
+  const reportedAt = timeline.reported_at ?? timeline.created_at ?? null;
+
+  let steps: TimelineStep[];
+  if (status === 'rejected') {
+    steps = [
+      { key: 'reported', label: 'Reported', timestamp: reportedAt, state: 'done' },
+      {
+        key: 'rejected',
+        label: 'Rejected',
+        timestamp: timeline.rejected_at ?? null,
+        state: 'rejected'
+      }
+    ];
+  } else {
+    const stepIdx = STATUS_META[status]?.step ?? 1;
+    const raw: {
+      key: string;
+      order: number;
+      label: string;
+      detail?: string | null;
+      timestamp?: string | null;
+    }[] = [
+      { key: 'reported', order: 1, label: 'Reported', timestamp: reportedAt },
+      { key: 'approved', order: 2, label: 'Approved', timestamp: timeline.approved_at },
+      {
+        key: 'assigned',
+        order: 3,
+        label: 'Worker Assigned',
+        detail: workerName ?? null,
+        timestamp: timeline.assigned_at
+      },
+      { key: 'started', order: 4, label: 'Cleaning Started', timestamp: timeline.started_at },
+      {
+        key: 'completed',
+        order: 5,
+        label: 'Cleaning Completed',
+        timestamp: timeline.cleaning_completed_at
+      },
+      { key: 'verified', order: 6, label: 'Verified', timestamp: timeline.verified_at }
+    ];
+
+    steps = raw.map((item) => {
+      let state: TimelineStep['state'] = 'pending';
+      if (item.order <= stepIdx) {
+        state = 'done';
+      } else if (item.order === stepIdx + 1) {
+        state = 'active';
+      }
+      return {
+        key: item.key,
+        label: item.label,
+        detail: item.detail,
+        timestamp: item.timestamp,
+        state
+      };
+    });
+  }
+
+  return (
+    <GroupedSection>
+      <View style={styles.timelineWrap}>
+        {steps.map((step, idx) => {
+          const isLast = idx === steps.length - 1;
+          const isDone = step.state === 'done';
+          const isActive = step.state === 'active';
+          const isRejected = step.state === 'rejected';
+          const dotColor = isRejected
+            ? palette.danger
+            : status === 'completed' && isDone
+            ? palette.success
+            : isDone
+            ? palette.accent
+            : isActive
+            ? palette.accent
+            : palette.borderStrong;
+
+          return (
+            <View key={step.key} style={styles.timelineRow}>
+              <View style={styles.timelineRail}>
+                <View
+                  style={[
+                    styles.timelineDot,
+                    isDone || isRejected
+                      ? { backgroundColor: dotColor, borderColor: dotColor }
+                      : isActive
+                      ? { backgroundColor: palette.surface, borderColor: palette.accent, borderWidth: 2 }
+                      : { backgroundColor: palette.surface, borderColor: palette.borderStrong, borderWidth: 1.5 }
+                  ]}
+                />
+                {!isLast ? (
+                  <View
+                    style={[
+                      styles.timelineLine,
+                      isDone ? { backgroundColor: dotColor, opacity: 0.35 } : null
+                    ]}
+                  />
+                ) : null}
+              </View>
+
+              <View style={[styles.timelineBody, !isLast && styles.timelineBodySpaced]}>
+                <View style={styles.timelineTextCol}>
+                  <Text
+                    style={[
+                      styles.timelineLabel,
+                      (isDone || isActive) && { color: palette.text, fontWeight: '600' },
+                      isRejected && { color: palette.danger, fontWeight: '600' }
+                    ]}
+                  >
+                    {step.label}
+                  </Text>
+                  {step.detail && (isDone || isActive) ? (
+                    <Text style={styles.timelineDetail}>{step.detail}</Text>
+                  ) : null}
+                </View>
+
+                <Text
+                  style={[
+                    styles.timelineTime,
+                    (isDone || isRejected) && step.timestamp ? { color: palette.textSecondary } : null
+                  ]}
+                >
+                  {step.timestamp
+                    ? formatTimestamp(step.timestamp)
+                    : isDone
+                    ? 'Recorded'
+                    : isActive
+                    ? 'In queue'
+                    : 'Pending'}
+                </Text>
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    </GroupedSection>
   );
 }
 
@@ -366,6 +608,25 @@ export function formatRelativeTime(iso?: string | null): string {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+export function formatTimestamp(iso?: string | null): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const now = new Date();
+  const isToday = date.toDateString() === now.toDateString();
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const isYesterday = date.toDateString() === yesterday.toDateString();
+
+  const timeStr = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  if (isToday) return `Today, ${timeStr}`;
+  if (isYesterday) return `Yesterday, ${timeStr}`;
+
+  const dateStr = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return `${dateStr}, ${timeStr}`;
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   body: { flex: 1 },
@@ -384,9 +645,68 @@ const styles = StyleSheet.create({
   headerSubtitle: { fontSize: 12, color: palette.textSecondary, marginTop: 1 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 12 },
 
-  statusWrap: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  statusDot: { width: 7, height: 7, borderRadius: 3.5 },
-  statusText: { fontSize: 13, fontWeight: '500' },
+  statusWrap: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  statusDot: { width: 6.5, height: 6.5, borderRadius: 3.25 },
+  statusText: { fontSize: 12.5, fontWeight: '500', flexShrink: 1 },
+  statusTime: { fontSize: 12, color: palette.textTertiary, fontVariant: ['tabular-nums'] },
+
+  progressTrack: {
+    flexDirection: 'row',
+    gap: 3,
+    marginTop: 6
+  },
+  progressSegment: {
+    flex: 1,
+    height: 2.5,
+    borderRadius: 1.5
+  },
+
+  timelineWrap: {
+    paddingHorizontal: 14,
+    paddingVertical: 14
+  },
+  timelineRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch'
+  },
+  timelineRail: {
+    width: 18,
+    alignItems: 'center',
+    marginRight: 10
+  },
+  timelineDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+    marginTop: 5
+  },
+  timelineLine: {
+    flex: 1,
+    width: 1.5,
+    backgroundColor: palette.border,
+    marginTop: 3,
+    marginBottom: -3
+  },
+  timelineBody: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12
+  },
+  timelineBodySpaced: {
+    paddingBottom: 14
+  },
+  timelineTextCol: { flex: 1 },
+  timelineLabel: { fontSize: 14, color: palette.textTertiary, lineHeight: 19 },
+  timelineDetail: { fontSize: 12, color: palette.textSecondary, marginTop: 1 },
+  timelineTime: {
+    fontSize: 12,
+    color: palette.textTertiary,
+    lineHeight: 19,
+    fontVariant: ['tabular-nums'],
+    textAlign: 'right'
+  },
 
   sectionHeader: {
     flexDirection: 'row',

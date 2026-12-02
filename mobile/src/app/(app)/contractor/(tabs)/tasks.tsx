@@ -19,11 +19,13 @@ import {
   ErrorView,
   GroupedRow,
   GroupedSection,
+  LifecycleProgressBar,
   Screen,
   SegmentedControl,
   Spinner,
   StatusIndicator,
   formatRelativeTime,
+  getLatestMilestoneTimestamp,
   palette
 } from '@/components/ui';
 
@@ -137,7 +139,12 @@ export default function ContractorTasks() {
                         {t.worker_name ? `Worker: ${t.worker_name}` : 'Unassigned'}
                       </Text>
                       <View style={{ marginTop: 4 }}>
-                        <StatusIndicator status={t.status} compact />
+                        <StatusIndicator
+                          status={t.status}
+                          compact
+                          timestamp={getLatestMilestoneTimestamp(t.status, t)}
+                        />
+                        <LifecycleProgressBar status={t.status} />
                       </View>
                     </View>
                   </View>

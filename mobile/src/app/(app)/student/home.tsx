@@ -19,12 +19,14 @@ import {
   ErrorView,
   GroupedRow,
   GroupedSection,
+  LifecycleProgressBar,
   PrimaryButton,
   Screen,
   SegmentedControl,
   Spinner,
   StatusIndicator,
   formatRelativeTime,
+  getLatestMilestoneTimestamp,
   palette
 } from '@/components/ui';
 
@@ -142,7 +144,12 @@ export default function StudentHome() {
                         {r.description}
                       </Text>
                       <View style={{ marginTop: 4 }}>
-                        <StatusIndicator status={r.status} compact />
+                        <StatusIndicator
+                          status={r.status}
+                          compact
+                          timestamp={getLatestMilestoneTimestamp(r.status, r)}
+                        />
+                        <LifecycleProgressBar status={r.status} />
                       </View>
                     </View>
                   </View>
