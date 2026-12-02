@@ -61,23 +61,25 @@ export function Screen({
       ]}
     >
       {title !== undefined || left || right ? (
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            {left}
-            <View style={{ flexShrink: 1 }}>
-              {title !== undefined ? (
-                <Text style={styles.headerTitle} numberOfLines={1}>
-                  {title}
-                </Text>
-              ) : null}
-              {subtitle ? (
-                <Text style={styles.headerSubtitle} numberOfLines={1}>
-                  {subtitle}
-                </Text>
-              ) : null}
+        <View style={styles.headerOuter}>
+          <View style={styles.header}>
+            <View style={styles.headerLeft}>
+              {left}
+              <View style={{ flexShrink: 1 }}>
+                {title !== undefined ? (
+                  <Text style={styles.headerTitle} numberOfLines={1}>
+                    {title}
+                  </Text>
+                ) : null}
+                {subtitle ? (
+                  <Text style={styles.headerSubtitle} numberOfLines={1}>
+                    {subtitle}
+                  </Text>
+                ) : null}
+              </View>
             </View>
+            {right ? <View style={styles.headerRight}>{right}</View> : null}
           </View>
-          {right ? <View style={styles.headerRight}>{right}</View> : null}
         </View>
       ) : null}
       <View style={styles.body}>{children}</View>
@@ -678,6 +680,12 @@ export function formatTimestamp(iso?: string | null): string {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   body: { flex: 1 },
+  headerOuter: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 6,
+    zIndex: 10
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -685,8 +693,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     backgroundColor: palette.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: palette.border
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.border,
+    shadowColor: '#000000',
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3
   },
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, marginRight: 8 },
   headerTitle: { fontSize: 18, fontWeight: '600', color: palette.text, letterSpacing: -0.3 },
@@ -817,13 +831,12 @@ const styles = StyleSheet.create({
   },
 
   filterStrip: {
-    backgroundColor: palette.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: palette.border
+    backgroundColor: 'transparent'
   },
   filterStripContent: {
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingTop: 6,
+    paddingBottom: 4,
     gap: 8
   },
   filterItem: {

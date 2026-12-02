@@ -9,6 +9,7 @@ import {
   View
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '@/hooks/useAuth';
@@ -45,6 +46,7 @@ const STUDENT_FILTERS: { value: FilterValue; label: string }[] = [
 
 export default function StudentHome() {
   const { auth, signOut } = useAuth();
+  const insets = useSafeAreaInsets();
   const token = auth?.token ?? '';
 
   const [reports, setReports] = useState<Report[] | null>(null);
@@ -93,6 +95,7 @@ export default function StudentHome() {
     <Screen
       title="Reports"
       subtitle={auth?.user.name}
+      edges={['top', 'left', 'right']}
       right={
         <Pressable onPress={signOut} hitSlop={8} style={styles.signOutBtn}>
           <Ionicons name="log-out-outline" size={18} color={palette.textSecondary} />
@@ -113,7 +116,10 @@ export default function StudentHome() {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={palette.textSecondary} />
         }
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: 96 + insets.bottom }
+        ]}
       >
         {error && !reports ? (
           <ErrorView message={error} onRetry={() => load(false)} />
@@ -171,12 +177,17 @@ export default function StudentHome() {
         )}
       </ScrollView>
 
-      <View style={styles.footer}>
-        <PrimaryButton
-          label="New Cleaning Report"
-          icon="add"
-          onPress={() => router.push('/(app)/student/new')}
-        />
+      <View
+        pointerEvents="box-none"
+        style={[styles.floatingBarWrap, { bottom: Math.max(insets.bottom, 12) + 8 }]}
+      >
+        <View style={styles.floatingBar}>
+          <PrimaryButton
+            label="New Cleaning Report"
+            icon="add"
+            onPress={() => router.push('/(app)/student/new')}
+          />
+        </View>
       </View>
     </Screen>
   );
@@ -188,8 +199,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 24
+    paddingTop: 12
   },
   rowInner: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   thumb: {
@@ -203,11 +213,22 @@ const styles = StyleSheet.create({
   location: { fontSize: 15, fontWeight: '600', color: palette.text, flex: 1 },
   time: { fontSize: 12, color: palette.textTertiary },
   desc: { fontSize: 13, color: palette.textSecondary, lineHeight: 18 },
-  footer: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+  floatingBarWrap: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    zIndex: 10
+  },
+  floatingBar: {
     backgroundColor: palette.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: palette.border
+    borderRadius: 16,
+    padding: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.border,
+    shadowColor: '#000000',
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4
   }
 });
