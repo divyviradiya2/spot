@@ -214,7 +214,7 @@ export default function NewReportScreen() {
             pointerEvents="box-none"
             style={[styles.floatingBarWrap, { bottom: Math.max(insets.bottom, 12) + 8 }]}
           >
-            <View style={styles.floatingShadow}>
+            <View style={canSubmit ? styles.floatingShadow : styles.floatingFlat}>
               <PrimaryButton
                 label="Submit Report"
                 onPress={onSubmit}
@@ -355,8 +355,11 @@ const styles = StyleSheet.create({
     right: 16,
     zIndex: 10
   },
+  floatingFlat: {
+    borderRadius: 10
+  },
   floatingShadow: {
-    borderRadius: 12,
+    borderRadius: 10,
     shadowColor: '#000000',
     shadowOpacity: 0.14,
     shadowRadius: 10,

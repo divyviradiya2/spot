@@ -505,7 +505,7 @@ export function PrimaryButton({
       style={({ pressed }) => [
         styles.primaryBtn,
         pressed && !isDisabled && { opacity: 0.85 },
-        isDisabled && { opacity: 0.45 }
+        isDisabled && { backgroundColor: '#93C5FD' }
       ]}
     >
       {loading ? (
