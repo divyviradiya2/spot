@@ -1,3 +1,6 @@
+import { Platform } from 'react-native';
+import { File, UploadTask, UploadType } from 'expo-file-system';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { API_URL } from '@/constants';
 import type {
   AuthState,
@@ -195,41 +198,74 @@ export const api = {
 
   // Image upload
   async uploadImage(auth: string, uri: string, mimeType = 'image/jpeg'): Promise<string> {
-    const normalizedMime = mimeType === 'image/jpg' ? 'image/jpeg' : mimeType;
-    const ext = normalizedMime.split('/')[1] ?? 'jpg';
-    const formData = new FormData();
-    formData.append('image', {
-      uri,
-      name: `photo.${ext === 'jpeg' ? 'jpg' : ext}`,
-      type: normalizedMime
-    } as unknown as Blob);
+    let uploadUri = uri;
+    let uploadMime = mimeType === 'image/jpg' ? 'image/jpeg' : mimeType;
+
+    // Resize & compress on native devices so large camera photos upload fast and reliably.
+    if (Platform.OS !== 'web') {
+      try {
+        const ctx = ImageManipulator.manipulate(uri, { maxWidth: 1400, maxHeight: 1400 });
+        const imgRef = await ctx.renderAsync();
+        const saved = await imgRef.saveAsync({ compress: 0.75, format: SaveFormat.JPEG });
+        uploadUri = saved.uri;
+        uploadMime = 'image/jpeg';
+      } catch {
+        // Fall back to original URI if manipulation fails on an unusual format.
+      }
+    }
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 45000);
-    let res: Response;
+
     try {
-      res = await fetch(`${API_URL}/auth/image/upload`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${auth}` },
-        body: formData,
-        signal: controller.signal
-      });
-    } catch {
-      throw new ApiError(
-        0,
-        `Cannot reach the server (${API_URL}) to upload photo. Check your network connection.`
-      );
+      let status: number;
+      let data: unknown = null;
+
+      if (Platform.OS === 'web') {
+        const blobRes = await fetch(uploadUri);
+        const blob = await blobRes.blob();
+        const ext = (uploadMime.split('/')[1] ?? 'jpg').replace('jpeg', 'jpg');
+        const formData = new FormData();
+        formData.append('image', blob, `photo.${ext}`);
+        const res = await fetch(`${API_URL}/auth/image/upload`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${auth}` },
+          body: formData,
+          signal: controller.signal
+        });
+        status = res.status;
+        data = await parseResponseBody(res);
+      } else {
+        const task = new UploadTask(new File(uploadUri), `${API_URL}/auth/image/upload`, {
+          httpMethod: 'POST',
+          uploadType: UploadType.MULTIPART,
+          fieldName: 'image',
+          mimeType: uploadMime,
+          headers: { Authorization: `Bearer ${auth}` },
+          signal: controller.signal
+        });
+        const res = await task.uploadAsync();
+        status = res.status;
+        try {
+          data = res.body ? JSON.parse(res.body) : null;
+        } catch {
+          data = null;
+        }
+      }
+
+      if (status === 401) {
+        notifyUnauthorized();
+      }
+      if (status < 200 || status >= 300 || !data || typeof data !== 'object' || !('imageUrl' in data)) {
+        throw new ApiError(status, extractErrorMessage(data, status));
+      }
+      return String((data as { imageUrl: string }).imageUrl);
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      const reason = err instanceof Error && err.message ? err.message : 'Network error';
+      throw new ApiError(0, `Photo upload failed (${reason}). Check your connection and try again.`);
     } finally {
       clearTimeout(timer);
     }
-
-    const data = await parseResponseBody(res);
-    if (res.status === 401) {
-      notifyUnauthorized();
-    }
-    if (!res.ok || !data || typeof data !== 'object' || !('imageUrl' in data)) {
-      throw new ApiError(res.status, extractErrorMessage(data, res.status));
-    }
-    return String((data as { imageUrl: string }).imageUrl);
   }
 };
