@@ -11,6 +11,7 @@ import {
   View
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '@/hooks/useAuth';
@@ -29,13 +30,16 @@ import {
   ZoomableImage,
   formatRelativeTime,
   getLatestMilestoneTimestamp,
-  palette
+  palette,
+  useHeaderInset
 } from '@/components/ui';
 import { PhotoPicker, type PickedPhoto } from '@/components/PhotoPicker';
 
 export default function WorkerTaskWork() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { auth } = useAuth();
+  const insets = useSafeAreaInsets();
+  const headerInset = useHeaderInset();
   const token = auth?.token ?? '';
 
   const [status, setStatus] = useState<WorkerTaskStatus | null>(null);
@@ -118,9 +122,17 @@ export default function WorkerTaskWork() {
         >
           <ScrollView
             refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={palette.textSecondary} />
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => load(true)}
+                tintColor={palette.textSecondary}
+                progressViewOffset={headerInset}
+              />
             }
-            contentContainerStyle={styles.content}
+            contentContainerStyle={[
+              styles.content,
+              { paddingTop: headerInset, paddingBottom: 48 + insets.bottom }
+            ]}
             keyboardShouldPersistTaps="handled"
           >
             {status.rejection_remarks && status.report_status === 'in_progress' ? (

@@ -24,7 +24,8 @@ import {
   Screen,
   SectionHeader,
   Spinner,
-  palette
+  palette,
+  useHeaderInset
 } from '@/components/ui';
 import { PhotoPicker, type PickedPhoto } from '@/components/PhotoPicker';
 
@@ -38,6 +39,7 @@ interface AnchorRect {
 export default function NewReportScreen() {
   const { auth } = useAuth();
   const insets = useSafeAreaInsets();
+  const headerInset = useHeaderInset();
   const token = auth?.token ?? '';
 
   const [locations, setLocations] = useState<Location[] | null>(null);
@@ -123,7 +125,7 @@ export default function NewReportScreen() {
           <ScrollView
             contentContainerStyle={[
               styles.content,
-              { paddingBottom: 96 + insets.bottom }
+              { paddingTop: headerInset, paddingBottom: 96 + insets.bottom }
             ]}
             keyboardShouldPersistTaps="handled"
           >
@@ -353,7 +355,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
-    zIndex: 10
+    zIndex: 20
   },
   floatingFlat: {
     borderRadius: 10

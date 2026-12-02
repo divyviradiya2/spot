@@ -28,7 +28,8 @@ import {
   StatusIndicator,
   formatRelativeTime,
   getLatestMilestoneTimestamp,
-  palette
+  palette,
+  useHeaderInset
 } from '@/components/ui';
 
 type FilterValue = 'all' | ReportStatus;
@@ -47,6 +48,7 @@ const STUDENT_FILTERS: { value: FilterValue; label: string }[] = [
 export default function StudentHome() {
   const { auth, signOut } = useAuth();
   const insets = useSafeAreaInsets();
+  const headerInset = useHeaderInset();
   const token = auth?.token ?? '';
 
   const [reports, setReports] = useState<Report[] | null>(null);
@@ -95,7 +97,6 @@ export default function StudentHome() {
     <Screen
       title="Reports"
       subtitle={auth?.user.name}
-      edges={['top', 'left', 'right']}
       right={
         <Pressable onPress={signOut} hitSlop={8} style={styles.signOutBtn}>
           <Ionicons name="log-out-outline" size={18} color={palette.textSecondary} />
@@ -103,24 +104,28 @@ export default function StudentHome() {
         </Pressable>
       }
     >
-      {reports && reports.length > 0 ? (
-        <StatusFilterBar
-          options={STUDENT_FILTERS}
-          value={filter}
-          onChange={setFilter}
-          counts={counts}
-        />
-      ) : null}
-
       <ScrollView
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={palette.textSecondary} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => load(true)}
+            tintColor={palette.textSecondary}
+            progressViewOffset={headerInset}
+          />
         }
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: 96 + insets.bottom }
+          { paddingTop: headerInset, paddingBottom: 96 + insets.bottom }
         ]}
       >
+        {reports && reports.length > 0 ? (
+          <StatusFilterBar
+            options={STUDENT_FILTERS}
+            value={filter}
+            onChange={setFilter}
+            counts={counts}
+          />
+        ) : null}
         {error && !reports ? (
           <ErrorView message={error} onRetry={() => load(false)} />
         ) : !reports ? (
@@ -217,7 +222,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
-    zIndex: 10
+    zIndex: 20
   },
   floatingShadow: {
     borderRadius: 12,

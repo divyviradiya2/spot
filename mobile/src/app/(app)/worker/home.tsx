@@ -9,6 +9,7 @@ import {
   View
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '@/hooks/useAuth';
@@ -26,7 +27,8 @@ import {
   StatusIndicator,
   formatRelativeTime,
   getLatestMilestoneTimestamp,
-  palette
+  palette,
+  useHeaderInset
 } from '@/components/ui';
 
 type FilterValue = 'all' | Extract<ReportStatus, 'assigned' | 'in_progress' | 'work_submitted' | 'completed'>;
@@ -41,6 +43,8 @@ const WORKER_FILTERS: { value: FilterValue; label: string }[] = [
 
 export default function WorkerHome() {
   const { auth, signOut } = useAuth();
+  const insets = useSafeAreaInsets();
+  const headerInset = useHeaderInset();
   const token = auth?.token ?? '';
 
   const [tasks, setTasks] = useState<WorkerTask[] | null>(null);
@@ -97,21 +101,28 @@ export default function WorkerHome() {
         </Pressable>
       }
     >
-      {tasks && tasks.length > 0 ? (
-        <StatusFilterBar
-          options={WORKER_FILTERS}
-          value={filter}
-          onChange={setFilter}
-          counts={counts}
-        />
-      ) : null}
-
       <ScrollView
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={palette.textSecondary} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => load(true)}
+            tintColor={palette.textSecondary}
+            progressViewOffset={headerInset}
+          />
         }
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: headerInset, paddingBottom: 48 + insets.bottom }
+        ]}
       >
+        {tasks && tasks.length > 0 ? (
+          <StatusFilterBar
+            options={WORKER_FILTERS}
+            value={filter}
+            onChange={setFilter}
+            counts={counts}
+          />
+        ) : null}
         {error && !tasks ? (
           <ErrorView message={error} onRetry={() => load(false)} />
         ) : !tasks ? (

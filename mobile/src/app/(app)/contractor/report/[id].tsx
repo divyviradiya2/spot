@@ -11,6 +11,7 @@ import {
   View
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '@/hooks/useAuth';
@@ -30,12 +31,15 @@ import {
   ZoomableImage,
   formatTimestamp,
   getLatestMilestoneTimestamp,
-  palette
+  palette,
+  useHeaderInset
 } from '@/components/ui';
 
 export default function ContractorReportDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { auth } = useAuth();
+  const insets = useSafeAreaInsets();
+  const headerInset = useHeaderInset();
   const token = auth?.token ?? '';
 
   const [task, setTask] = useState<Task | null>(null);
@@ -148,9 +152,17 @@ export default function ContractorReportDetail() {
         >
           <ScrollView
             refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={palette.textSecondary} />
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => load(true)}
+                tintColor={palette.textSecondary}
+                progressViewOffset={headerInset}
+              />
             }
-            contentContainerStyle={styles.content}
+            contentContainerStyle={[
+              styles.content,
+              { paddingTop: headerInset, paddingBottom: 48 + insets.bottom }
+            ]}
             keyboardShouldPersistTaps="handled"
           >
             <GroupedSection>

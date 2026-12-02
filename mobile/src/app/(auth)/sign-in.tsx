@@ -9,16 +9,17 @@ import {
   TextInput,
   View
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '@/hooks/useAuth';
 import { ApiError } from '@/services/api';
-import { PrimaryButton, palette } from '@/components/ui';
+import { EdgeFades, PrimaryButton, palette } from '@/components/ui';
 import { AppName } from '@/constants';
 
 export default function SignInScreen() {
   const { signIn } = useAuth();
+  const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -135,6 +136,7 @@ export default function SignInScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      <EdgeFades topHeight={insets.top + 36} />
     </SafeAreaView>
   );
 }

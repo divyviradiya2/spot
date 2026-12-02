@@ -12,7 +12,8 @@ import {
   View,
   ViewStyle
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { resolveImageUrl } from '@/services/api';
 import type { LifecycleTimestamps, ReportStatus } from '@/types';
@@ -35,13 +36,57 @@ export const palette = {
   dangerSoft: '#FEF2F2'
 };
 
+export const HEADER_OFFSET = 72;
+
+export function useHeaderInset(): number {
+  const insets = useSafeAreaInsets();
+  return insets.top + HEADER_OFFSET;
+}
+
+export function EdgeFades({
+  backgroundColor = palette.canvas,
+  topHeight,
+  bottomHeight
+}: {
+  backgroundColor?: string;
+  topHeight?: number;
+  bottomHeight?: number;
+}) {
+  const insets = useSafeAreaInsets();
+  const isWhite = backgroundColor.toLowerCase() === '#ffffff';
+  const midColor = isWhite ? 'rgba(255, 255, 255, 0.85)' : 'rgba(242, 242, 247, 0.85)';
+  const clearColor = isWhite ? 'rgba(255, 255, 255, 0)' : 'rgba(242, 242, 247, 0)';
+
+  return (
+    <>
+      <LinearGradient
+        pointerEvents="none"
+        colors={[backgroundColor, midColor, clearColor]}
+        locations={[0, 0.55, 1]}
+        style={[
+          styles.topFade,
+          { height: topHeight ?? insets.top + 76 }
+        ]}
+      />
+      <LinearGradient
+        pointerEvents="none"
+        colors={[clearColor, midColor, backgroundColor]}
+        locations={[0, 0.45, 1]}
+        style={[
+          styles.bottomFade,
+          { height: bottomHeight ?? Math.max(insets.bottom, 16) + 56 }
+        ]}
+      />
+    </>
+  );
+}
+
 export function Screen({
   children,
   title,
   subtitle,
   left,
   right,
-  edges = ['top', 'left', 'right', 'bottom'],
   surface = 'canvas'
 }: {
   children: React.ReactNode;
@@ -52,16 +97,24 @@ export function Screen({
   edges?: ('top' | 'right' | 'bottom' | 'left')[];
   surface?: 'canvas' | 'white';
 }) {
+  const insets = useSafeAreaInsets();
+  const bg = surface === 'white' ? palette.surface : palette.canvas;
+  const hasHeader = title !== undefined || Boolean(left) || Boolean(right);
+
   return (
-    <SafeAreaView
-      edges={edges}
-      style={[
-        styles.screen,
-        { backgroundColor: surface === 'white' ? palette.surface : palette.canvas }
-      ]}
-    >
-      {title !== undefined || left || right ? (
-        <View style={styles.headerOuter}>
+    <View style={[styles.screen, { backgroundColor: bg }]}>
+      <View style={styles.body}>{children}</View>
+
+      <EdgeFades
+        backgroundColor={bg}
+        topHeight={hasHeader ? insets.top + 78 : insets.top + 36}
+      />
+
+      {hasHeader ? (
+        <View
+          pointerEvents="box-none"
+          style={[styles.headerOuter, { top: insets.top + 6 }]}
+        >
           <View style={styles.header}>
             <View style={styles.headerLeft}>
               {left}
@@ -82,8 +135,7 @@ export function Screen({
           </View>
         </View>
       ) : null}
-      <View style={styles.body}>{children}</View>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -690,11 +742,26 @@ export function formatTimestamp(iso?: string | null): string {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   body: { flex: 1 },
+  topFade: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 15
+  },
+  bottomFade: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    zIndex: 15
+  },
   headerOuter: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
     paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 6,
-    zIndex: 10
+    zIndex: 20
   },
   header: {
     flexDirection: 'row',
@@ -841,11 +908,13 @@ const styles = StyleSheet.create({
   },
 
   filterStrip: {
-    backgroundColor: 'transparent'
+    backgroundColor: 'transparent',
+    marginHorizontal: -16,
+    marginBottom: 10
   },
   filterStripContent: {
     paddingHorizontal: 16,
-    paddingTop: 6,
+    paddingTop: 2,
     paddingBottom: 4,
     gap: 8
   },
