@@ -58,17 +58,20 @@ export function PhotoPicker({
   }
 
   if (photo) {
+    const ratio = photo.aspectRatio ?? 4 / 3;
+    const boxHeight = Math.min(92, 128 / ratio);
+    const boxWidth = boxHeight * ratio;
     return (
       <>
         <View style={styles.previewCard}>
           <Pressable
             onPress={() => setViewerOpen(true)}
-            style={({ pressed }) => [styles.thumbWrap, pressed && { opacity: 0.9 }]}
+            style={({ pressed }) => [styles.thumbWrap, { width: boxWidth, height: boxHeight }, pressed && { opacity: 0.9 }]}
           >
             <Image
               source={{ uri: photo.uri }}
-              style={[styles.previewImage, { aspectRatio: photo.aspectRatio ?? 4 / 3 }]}
-              resizeMode="contain"
+              style={styles.previewImage}
+              resizeMode="cover"
             />
             <View style={styles.zoomHint}>
               <Ionicons name="expand-outline" size={12} color="#FFFFFF" />
@@ -151,8 +154,8 @@ const styles = StyleSheet.create({
     backgroundColor: palette.surfaceSubtle
   },
   previewImage: {
-    height: 92,
-    maxWidth: 130
+    width: '100%',
+    height: '100%'
   },
   zoomHint: {
     position: 'absolute',

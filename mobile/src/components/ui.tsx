@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -766,16 +766,41 @@ export function ImageViewerModal({
 
 export function ZoomableImage({
   uri,
-  caption
+  caption,
+  maxWidth = 220,
+  maxHeight = 135
 }: {
   uri?: string | null;
   height?: number;
+  maxWidth?: number;
+  maxHeight?: number;
   caption?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [aspectRatio, setAspectRatio] = useState<number>(4 / 3);
   const resolved = resolveImageUrl(uri);
+
+  useEffect(() => {
+    if (!resolved) return;
+    let active = true;
+    Image.getSize(
+      resolved,
+      (w, h) => {
+        if (active && w > 0 && h > 0) {
+          setAspectRatio(w / h);
+        }
+      },
+      () => {}
+    );
+    return () => {
+      active = false;
+    };
+  }, [resolved]);
+
   if (!resolved) return null;
+
+  const boxHeight = Math.min(maxHeight, maxWidth / aspectRatio);
+  const boxWidth = boxHeight * aspectRatio;
 
   return (
     <>
@@ -783,11 +808,11 @@ export function ZoomableImage({
         onPress={() => setOpen(true)}
         style={({ pressed }) => [styles.compactImageOuter, pressed && { opacity: 0.9 }]}
       >
-        <View style={styles.imageFrame}>
+        <View style={[styles.imageFrame, { width: boxWidth, height: boxHeight }]}>
           <Image
             source={{ uri: resolved }}
-            style={[styles.image, { aspectRatio }]}
-            resizeMode="contain"
+            style={styles.imageFill}
+            resizeMode="cover"
             onLoad={(e) => {
               const src = e.nativeEvent?.source;
               if (src?.width && src?.height) {
@@ -1109,7 +1134,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: palette.border
   },
-  image: { height: 140, maxWidth: '100%' },
+  imageFill: { width: '100%', height: '100%' },
   zoomHint: {
     position: 'absolute',
     right: 6,

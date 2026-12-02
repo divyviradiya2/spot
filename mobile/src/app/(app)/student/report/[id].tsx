@@ -11,6 +11,7 @@ import {
   ErrorView,
   GroupedRow,
   GroupedSection,
+  LifecycleProgressBar,
   LifecycleTimeline,
   Screen,
   SectionHeader,
@@ -54,6 +55,8 @@ export default function StudentReportDetail() {
     load(false);
   }, [load]);
 
+  const hasVerifiedResult = Boolean(data?.status === 'completed' && data?.last_image_url);
+
   return (
     <Screen
       title="Report Details"
@@ -82,53 +85,80 @@ export default function StudentReportDetail() {
             { paddingTop: headerInset, paddingBottom: 48 + insets.bottom }
           ]}
         >
+          {/* Overview Card */}
           <GroupedSection>
             <GroupedRow>
-              <View style={styles.kvRow}>
-                <Text style={styles.kvLabel}>Status</Text>
-                <StatusIndicator
-                  status={data.status}
-                  timestamp={getLatestMilestoneTimestamp(data.status, data)}
-                />
-              </View>
-            </GroupedRow>
-            <GroupedRow>
-              <View style={{ gap: 2 }}>
-                <Text style={styles.kvLabel}>Location</Text>
+              <View style={styles.overviewTop}>
                 <Text style={styles.locationTitle}>{data.location_name ?? 'Campus Location'}</Text>
                 {data.location_description ? (
-                  <Text style={styles.muted}>{data.location_description}</Text>
+                  <Text style={styles.locationSub}>{data.location_description}</Text>
                 ) : null}
+                <View style={styles.statusBlock}>
+                  <StatusIndicator
+                    status={data.status}
+                    timestamp={getLatestMilestoneTimestamp(data.status, data)}
+                  />
+                  <LifecycleProgressBar status={data.status} />
+                </View>
               </View>
             </GroupedRow>
+
             <GroupedRow>
               <View style={{ gap: 4 }}>
-                <Text style={styles.kvLabel}>Description</Text>
+                <Text style={styles.fieldLabel}>Issue Description</Text>
                 <Text style={styles.bodyText}>{data.description}</Text>
               </View>
             </GroupedRow>
+
+            {data.worker_name ? (
+              <GroupedRow>
+                <View style={styles.kvRow}>
+                  <Text style={styles.fieldLabel}>Assigned Worker</Text>
+                  <Text style={styles.kvValue}>{data.worker_name}</Text>
+                </View>
+              </GroupedRow>
+            ) : null}
           </GroupedSection>
 
-          <SectionHeader title="Timeline" />
+          {/* Photos */}
+          <SectionHeader title={hasVerifiedResult ? 'Before & After' : 'Photo'} />
+          <GroupedSection>
+            {hasVerifiedResult ? (
+              <GroupedRow>
+                <View style={styles.beforeAfterGrid}>
+                  <View style={styles.mediaCol}>
+                    <Text style={styles.mediaLabel}>Before · Reported</Text>
+                    <ZoomableImage uri={data.image_url} maxWidth={140} maxHeight={110} />
+                  </View>
+                  <View style={styles.mediaCol}>
+                    <Text style={styles.mediaLabel}>After · Verified</Text>
+                    <ZoomableImage uri={data.last_image_url} maxWidth={140} maxHeight={110} />
+                  </View>
+                </View>
+                {data.last_submission_description ? (
+                  <Text style={styles.completionNote}>
+                    Worker note: {data.last_submission_description}
+                  </Text>
+                ) : null}
+              </GroupedRow>
+            ) : (
+              <GroupedRow>
+                <View style={styles.singlePhotoRow}>
+                  <ZoomableImage uri={data.image_url} maxWidth={120} maxHeight={96} />
+                  <View style={styles.photoMeta}>
+                    <Text style={styles.photoTitle}>Reported Photo</Text>
+                    <Text style={styles.photoHint}>Tap thumbnail to inspect and zoom</Text>
+                  </View>
+                </View>
+              </GroupedRow>
+            )}
+          </GroupedSection>
+
+          {/* 6-Stage Timeline */}
+          <SectionHeader title="Progress Timeline" />
           <LifecycleTimeline status={data.status} timeline={data} workerName={data.worker_name} />
 
-          <SectionHeader title="Reported Photo" />
-          <ZoomableImage uri={data.image_url} caption="Tap photo to expand" />
-
-          {data.status === 'completed' && data.last_image_url ? (
-            <>
-              <SectionHeader title="Verified Cleaning Result" />
-              <ZoomableImage
-                uri={data.last_image_url}
-                caption={
-                  data.last_submission_description
-                    ? data.last_submission_description
-                    : 'Verified and approved by contractor'
-                }
-              />
-            </>
-          ) : null}
-
+          {/* Review Notes */}
           {data.reviews && data.reviews.length > 0 ? (
             <>
               <SectionHeader title="Review Notes" />
@@ -142,7 +172,11 @@ export default function StudentReportDetail() {
                         </Text>
                         <Text style={styles.timeText}>{formatTimestamp(rev.created_at)}</Text>
                       </View>
-                      {rev.remarks ? <Text style={styles.reviewRemarks}>{rev.remarks}</Text> : null}
+                      {rev.remarks ? (
+                        <Text style={styles.reviewRemarks}>{rev.remarks}</Text>
+                      ) : (
+                        <Text style={styles.noRemarks}>No remarks added</Text>
+                      )}
                     </View>
                   </GroupedRow>
                 ))}
@@ -157,13 +191,28 @@ export default function StudentReportDetail() {
 
 const styles = StyleSheet.create({
   backBtn: { paddingRight: 4, paddingVertical: 2 },
-  content: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 40 },
-  kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  kvLabel: { fontSize: 12, fontWeight: '500', color: palette.textSecondary },
-  locationTitle: { fontSize: 16, fontWeight: '600', color: palette.text, marginTop: 2 },
-  muted: { fontSize: 13, color: palette.textSecondary },
+  content: { paddingHorizontal: 16 },
+  overviewTop: { gap: 4 },
+  locationTitle: { fontSize: 18, fontWeight: '700', color: palette.text, letterSpacing: -0.3 },
+  locationSub: { fontSize: 13, color: palette.textSecondary },
+  statusBlock: { marginTop: 8, gap: 2 },
+  fieldLabel: { fontSize: 12, fontWeight: '500', color: palette.textSecondary },
   bodyText: { fontSize: 15, color: palette.text, lineHeight: 21 },
+  kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  kvValue: { fontSize: 14, fontWeight: '500', color: palette.text },
+
+  singlePhotoRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  photoMeta: { flex: 1, gap: 2 },
+  photoTitle: { fontSize: 15, fontWeight: '600', color: palette.text },
+  photoHint: { fontSize: 12.5, color: palette.textSecondary },
+
+  beforeAfterGrid: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
+  mediaCol: { flex: 1, gap: 6 },
+  mediaLabel: { fontSize: 12, fontWeight: '600', color: palette.textSecondary },
+  completionNote: { fontSize: 13, color: palette.textSecondary, marginTop: 10, lineHeight: 18 },
+
   timeText: { fontSize: 12, color: palette.textTertiary },
   reviewTitle: { fontSize: 14, fontWeight: '600', color: palette.text, textTransform: 'capitalize' },
-  reviewRemarks: { fontSize: 13, color: palette.textSecondary, lineHeight: 18 }
+  reviewRemarks: { fontSize: 13, color: palette.text, lineHeight: 18 },
+  noRemarks: { fontSize: 13, color: palette.textTertiary }
 });
