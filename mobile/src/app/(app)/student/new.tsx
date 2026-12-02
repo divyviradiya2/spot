@@ -102,18 +102,18 @@ export default function NewReportScreen() {
   }
 
   return (
-    <Screen
-      title="New Report"
-      left={
-        <Pressable onPress={() => router.back()} hitSlop={10} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={22} color={palette.accent} />
-        </Pressable>
-      }
+    <View
+      ref={containerRef}
+      style={{ flex: 1 }}
+      onLayout={(e) => setContainerHeight(e.nativeEvent.layout.height)}
     >
-      <View
-        ref={containerRef}
-        style={{ flex: 1 }}
-        onLayout={(e) => setContainerHeight(e.nativeEvent.layout.height)}
+      <Screen
+        title="New Report"
+        left={
+          <Pressable onPress={() => router.back()} hitSlop={10} style={styles.backBtn}>
+            <Ionicons name="chevron-back" size={22} color={palette.accent} />
+          </Pressable>
+        }
       >
         <KeyboardAvoidingView
           style={{ flex: 1 }}
@@ -210,8 +210,9 @@ export default function NewReportScreen() {
             )}
           </ScrollView>
         </KeyboardAvoidingView>
+      </Screen>
 
-        {dropdownOpen && anchor ? (
+      {dropdownOpen && anchor ? (
           <Pressable style={styles.overlayBackdrop} onPress={() => setDropdownOpen(false)}>
             <Pressable
               onPress={(e) => e.stopPropagation()}
@@ -269,8 +270,7 @@ export default function NewReportScreen() {
             </Pressable>
           </Pressable>
         ) : null}
-      </View>
-    </Screen>
+    </View>
   );
 }
 
