@@ -33,7 +33,7 @@ import {
   palette
 } from '@/components/ui';
 
-export default function TaskDetail() {
+export default function ContractorReportDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { auth } = useAuth();
   const token = auth?.token ?? '';
@@ -41,9 +41,9 @@ export default function TaskDetail() {
   const [task, setTask] = useState<Task | null>(null);
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [selectedWorker, setSelectedWorker] = useState<string | null>(null);
+  const [remarks, setRemarks] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [remarks, setRemarks] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(
@@ -58,7 +58,7 @@ export default function TaskDetail() {
           setWorkers(wRes.workers);
         }
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : 'Could not load this task.');
+        setError(e instanceof ApiError ? e.message : 'Could not load this report.');
       } finally {
         setRefreshing(false);
       }
@@ -69,6 +69,23 @@ export default function TaskDetail() {
   useEffect(() => {
     load(false);
   }, [load]);
+
+  async function reviewReport(decision: 'approved' | 'rejected') {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.reviewReport(token, id as string, {
+        decision,
+        remarks: remarks.trim() || undefined
+      });
+      setRemarks('');
+      await load(false);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Action failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function assign() {
     if (!selectedWorker) return;
@@ -85,7 +102,7 @@ export default function TaskDetail() {
     }
   }
 
-  async function decide(decision: 'approved' | 'rejected') {
+  async function reviewSubmission(decision: 'approved' | 'rejected') {
     const submissionId = task?.latest_submission_id ?? task?.pending_submission?.id;
     if (!submissionId) return;
     setBusy(true);
@@ -113,7 +130,7 @@ export default function TaskDetail() {
 
   return (
     <Screen
-      title="Task Details"
+      title="Report Details"
       left={
         <Pressable onPress={() => router.back()} hitSlop={10} style={styles.backBtn}>
           <Ionicons name="chevron-back" size={22} color={palette.accent} />
@@ -123,7 +140,7 @@ export default function TaskDetail() {
       {error && !task ? (
         <ErrorView message={error} onRetry={() => load(false)} />
       ) : !task ? (
-        <Spinner label="Loading task…" />
+        <Spinner label="Loading report…" />
       ) : (
         <KeyboardAvoidingView
           style={{ flex: 1 }}
@@ -157,16 +174,20 @@ export default function TaskDetail() {
               </GroupedRow>
               <GroupedRow>
                 <View style={{ gap: 4 }}>
-                  <Text style={styles.kvLabel}>Complaint</Text>
+                  <Text style={styles.kvLabel}>
+                    {task.student_name ? `Reported by ${task.student_name}` : 'Description'}
+                  </Text>
                   <Text style={styles.bodyText}>{task.description}</Text>
                 </View>
               </GroupedRow>
-              <GroupedRow>
-                <View style={styles.kvRow}>
-                  <Text style={styles.kvLabel}>Assigned Worker</Text>
-                  <Text style={styles.kvValue}>{task.worker_name ?? 'Not assigned yet'}</Text>
-                </View>
-              </GroupedRow>
+              {task.worker_name ? (
+                <GroupedRow>
+                  <View style={styles.kvRow}>
+                    <Text style={styles.kvLabel}>Assigned Worker</Text>
+                    <Text style={styles.kvValue}>{task.worker_name}</Text>
+                  </View>
+                </GroupedRow>
+              ) : null}
             </GroupedSection>
 
             <SectionHeader title="Timeline" />
@@ -174,8 +195,47 @@ export default function TaskDetail() {
 
             {task.image_url ? (
               <>
-                <SectionHeader title="Original Complaint" />
+                <SectionHeader title="Reported Photo" />
                 <ZoomableImage uri={task.image_url} caption="Tap photo to expand" />
+              </>
+            ) : null}
+
+            {error ? (
+              <View style={styles.errorBanner}>
+                <Ionicons name="alert-circle-outline" size={16} color={palette.danger} />
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
+            ) : null}
+
+            {task.status === 'pending' ? (
+              <>
+                <SectionHeader title="Review Report" />
+                <View style={styles.textAreaWrap}>
+                  <TextInput
+                    style={styles.textArea}
+                    placeholder="Optional remarks (e.g. reason if rejecting)…"
+                    placeholderTextColor={palette.textTertiary}
+                    value={remarks}
+                    onChangeText={setRemarks}
+                    multiline
+                    numberOfLines={3}
+                    textAlignVertical="top"
+                    editable={!busy}
+                  />
+                </View>
+                <View style={styles.actionStack}>
+                  <PrimaryButton
+                    label="Approve Report"
+                    onPress={() => reviewReport('approved')}
+                    loading={busy}
+                  />
+                  <SecondaryButton
+                    label="Reject Report"
+                    onPress={() => reviewReport('rejected')}
+                    disabled={busy}
+                    danger
+                  />
+                </View>
               </>
             ) : null}
 
@@ -251,7 +311,7 @@ export default function TaskDetail() {
 
                 {pendingSubmissionId ? (
                   <>
-                    <SectionHeader title="Review Submission" />
+                    <SectionHeader title="Verify Cleaning" />
                     <View style={styles.textAreaWrap}>
                       <TextInput
                         style={styles.textArea}
@@ -267,13 +327,13 @@ export default function TaskDetail() {
                     </View>
                     <View style={styles.actionStack}>
                       <PrimaryButton
-                        label="Approve & Complete"
-                        onPress={() => decide('approved')}
+                        label="Verify & Complete"
+                        onPress={() => reviewSubmission('approved')}
                         loading={busy}
                       />
                       <SecondaryButton
                         label="Reject — Request Resubmission"
-                        onPress={() => decide('rejected')}
+                        onPress={() => reviewSubmission('rejected')}
                         disabled={busy}
                         danger
                       />
@@ -285,10 +345,10 @@ export default function TaskDetail() {
 
             {task.status === 'completed' && task.approved_submission_image ? (
               <>
-                <SectionHeader title="Approved Cleaning Result" />
+                <SectionHeader title="Verified Cleaning Result" />
                 <ZoomableImage
                   uri={task.approved_submission_image}
-                  caption={task.approved_submission_description ?? 'Approved and marked completed'}
+                  caption={task.approved_submission_description ?? 'Verified and marked completed'}
                 />
               </>
             ) : null}
@@ -298,28 +358,21 @@ export default function TaskDetail() {
                 <Text style={styles.muted}>
                   {task.status === 'assigned'
                     ? `Waiting for ${task.worker_name ?? 'the worker'} to start cleaning.`
-                    : `${task.worker_name ?? 'The worker'} is currently working on this task.`}
+                    : `${task.worker_name ?? 'The worker'} is currently cleaning this area.`}
                 </Text>
-              </View>
-            ) : null}
-
-            {error ? (
-              <View style={styles.errorBanner}>
-                <Ionicons name="alert-circle-outline" size={16} color={palette.danger} />
-                <Text style={styles.errorText}>{error}</Text>
               </View>
             ) : null}
 
             {task.reviews && task.reviews.length > 0 ? (
               <>
-                <SectionHeader title="Review History" />
+                <SectionHeader title="Review Notes" />
                 <GroupedSection>
                   {task.reviews.map((rev) => (
                     <GroupedRow key={rev.id}>
                       <View style={{ gap: 3 }}>
                         <View style={styles.kvRow}>
                           <Text style={styles.reviewTitle}>
-                            {rev.review_type === 'report' ? 'Report' : 'Work'} {rev.decision}
+                            {rev.review_type === 'report' ? 'Report' : 'Cleaning'} {rev.decision}
                           </Text>
                           <Text style={styles.timeText}>{formatTimestamp(rev.created_at)}</Text>
                         </View>
@@ -340,7 +393,7 @@ export default function TaskDetail() {
 const styles = StyleSheet.create({
   backBtn: { paddingRight: 4, paddingVertical: 2 },
   content: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 40 },
-  kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   kvLabel: { fontSize: 12, fontWeight: '500', color: palette.textSecondary },
   kvValue: { fontSize: 14, fontWeight: '500', color: palette.text },
   locationTitle: { fontSize: 16, fontWeight: '600', color: palette.text, marginTop: 2 },

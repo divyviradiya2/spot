@@ -13,7 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError, resolveImageUrl } from '@/services/api';
-import type { Report } from '@/types';
+import type { Report, ReportStatus } from '@/types';
 import {
   EmptyState,
   ErrorView,
@@ -22,22 +22,33 @@ import {
   LifecycleProgressBar,
   PrimaryButton,
   Screen,
-  SegmentedControl,
   Spinner,
+  StatusFilterBar,
   StatusIndicator,
   formatRelativeTime,
   getLatestMilestoneTimestamp,
   palette
 } from '@/components/ui';
 
-type FilterTab = 'all' | 'active' | 'closed';
+type FilterValue = 'all' | ReportStatus;
+
+const STUDENT_FILTERS: { value: FilterValue; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'pending', label: 'Reported' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'assigned', label: 'Assigned' },
+  { value: 'in_progress', label: 'Cleaning Started' },
+  { value: 'work_submitted', label: 'Cleaning Completed' },
+  { value: 'completed', label: 'Verified' },
+  { value: 'rejected', label: 'Rejected' }
+];
 
 export default function StudentHome() {
   const { auth, signOut } = useAuth();
   const token = auth?.token ?? '';
 
   const [reports, setReports] = useState<Report[] | null>(null);
-  const [filter, setFilter] = useState<FilterTab>('all');
+  const [filter, setFilter] = useState<FilterValue>('all');
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -63,20 +74,24 @@ export default function StudentHome() {
     }, [load])
   );
 
+  const counts = useMemo(() => {
+    if (!reports) return {};
+    const map: Partial<Record<FilterValue, number>> = { all: reports.length };
+    for (const r of reports) {
+      map[r.status] = (map[r.status] ?? 0) + 1;
+    }
+    return map;
+  }, [reports]);
+
   const filteredReports = useMemo(() => {
     if (!reports) return [];
-    if (filter === 'active') {
-      return reports.filter((r) => r.status !== 'completed' && r.status !== 'rejected');
-    }
-    if (filter === 'closed') {
-      return reports.filter((r) => r.status === 'completed' || r.status === 'rejected');
-    }
-    return reports;
+    if (filter === 'all') return reports;
+    return reports.filter((r) => r.status === filter);
   }, [reports, filter]);
 
   return (
     <Screen
-      title="My Reports"
+      title="Reports"
       subtitle={auth?.user.name}
       right={
         <Pressable onPress={signOut} hitSlop={8} style={styles.signOutBtn}>
@@ -86,17 +101,12 @@ export default function StudentHome() {
       }
     >
       {reports && reports.length > 0 ? (
-        <View style={styles.filterBar}>
-          <SegmentedControl
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: 'all', label: 'All' },
-              { value: 'active', label: 'Active' },
-              { value: 'closed', label: 'Closed' }
-            ]}
-          />
-        </View>
+        <StatusFilterBar
+          options={STUDENT_FILTERS}
+          value={filter}
+          onChange={setFilter}
+          counts={counts}
+        />
       ) : null}
 
       <ScrollView
@@ -116,13 +126,14 @@ export default function StudentHome() {
             body={
               reports.length === 0
                 ? 'Report an area on campus that needs cleaning.'
-                : 'Try switching the filter above.'
+                : 'No reports currently match this status.'
             }
           />
         ) : (
           <GroupedSection>
             {filteredReports.map((r) => {
               const thumb = resolveImageUrl(r.last_image_url ?? r.image_url);
+              const milestoneTs = getLatestMilestoneTimestamp(r.status, r);
               return (
                 <GroupedRow
                   key={r.id}
@@ -138,7 +149,7 @@ export default function StudentHome() {
                         <Text style={styles.location} numberOfLines={1}>
                           {r.location_name ?? 'Campus Location'}
                         </Text>
-                        <Text style={styles.time}>{formatRelativeTime(r.created_at)}</Text>
+                        <Text style={styles.time}>{formatRelativeTime(r.reported_at ?? r.created_at)}</Text>
                       </View>
                       <Text style={styles.desc} numberOfLines={2}>
                         {r.description}
@@ -147,7 +158,7 @@ export default function StudentHome() {
                         <StatusIndicator
                           status={r.status}
                           compact
-                          timestamp={getLatestMilestoneTimestamp(r.status, r)}
+                          timestamp={milestoneTs}
                         />
                         <LifecycleProgressBar status={r.status} />
                       </View>
@@ -174,21 +185,16 @@ export default function StudentHome() {
 const styles = StyleSheet.create({
   signOutBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   signOutText: { fontSize: 13, fontWeight: '500', color: palette.textSecondary },
-  filterBar: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 4
-  },
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: 16,
-    paddingTop: 12,
+    paddingTop: 14,
     paddingBottom: 24
   },
   rowInner: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   thumb: {
-    width: 52,
-    height: 52,
+    width: 56,
+    height: 56,
     borderRadius: 8,
     backgroundColor: palette.border
   },

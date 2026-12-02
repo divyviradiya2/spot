@@ -2,6 +2,45 @@ import { query, queryOne, withTransaction, lockReport, type Row } from '../lib/d
 import { AppError } from '../lib/errors.js';
 import { TIMELINE_COLUMNS, TIMELINE_JOINS } from './timeline.js';
 
+export async function listMyTasks(workerId: string) {
+  return query<Row>(
+    `SELECT r.id, r.status, r.description, r.image_url AS complaint_image, r.created_at, r.updated_at,
+            l.name AS location_name, l.description AS location_description,
+            ws.id AS latest_submission_id,
+            ws.image_url AS latest_submission_image,
+            ws.description AS latest_submission_description,
+            ws.status AS latest_submission_status,
+            ws.submitted_at AS latest_submission_at,
+            CASE WHEN ws.status = 'rejected' THEN rr.remarks ELSE NULL END AS latest_rejection_remarks,
+            ${TIMELINE_COLUMNS}
+     FROM reports r
+     JOIN locations l ON l.id = r.location_id
+     LEFT JOIN LATERAL (
+       SELECT id, image_url, description, status, submitted_at
+       FROM work_submissions
+       WHERE report_id = r.id
+       ORDER BY submitted_at DESC LIMIT 1
+     ) ws ON true
+     LEFT JOIN LATERAL (
+       SELECT remarks FROM report_reviews
+       WHERE report_id = r.id AND review_type = 'work' AND decision = 'rejected'
+       ORDER BY created_at DESC LIMIT 1
+     ) rr ON true
+     ${TIMELINE_JOINS}
+     WHERE r.assigned_worker_id = $1
+       AND r.status IN ('assigned', 'in_progress', 'work_submitted', 'completed')
+     ORDER BY
+       CASE r.status
+         WHEN 'in_progress' THEN 0
+         WHEN 'assigned' THEN 1
+         WHEN 'work_submitted' THEN 2
+         ELSE 3
+       END,
+       r.updated_at DESC`,
+    [workerId]
+  );
+}
+
 export async function getMyTask(workerId: string) {
   return queryOne<Row>(
     `SELECT r.id, r.status, r.description, r.image_url AS complaint_image, r.created_at, r.updated_at,

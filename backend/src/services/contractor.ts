@@ -3,6 +3,8 @@ import { AppError } from '../lib/errors.js';
 import { TIMELINE_COLUMNS, TIMELINE_COMPUTED_COLUMNS, TIMELINE_JOINS } from './timeline.js';
 
 const ALLOWED_TASK_FILTERS = new Set([
+  'all',
+  'pending',
   'approved',
   'assigned',
   'in_progress',
@@ -163,10 +165,26 @@ export async function listContractorTasks(contractorId: string, status?: string)
     throw AppError.badRequest('Invalid status filter');
   }
 
-  const active = status === undefined;
+  let whereClause: string;
+  let params: unknown[];
+  if (status === 'all') {
+    whereClause = `WHERE (r.status = 'pending' OR r.contractor_id = $1)`;
+    params = [contractorId];
+  } else if (status === 'pending') {
+    whereClause = `WHERE r.status = 'pending'`;
+    params = [];
+  } else if (status === undefined) {
+    whereClause = `WHERE r.contractor_id = $1 AND r.status IN ('approved', 'assigned', 'in_progress', 'work_submitted')`;
+    params = [contractorId];
+  } else {
+    whereClause = `WHERE r.contractor_id = $1 AND r.status = $2`;
+    params = [contractorId, status];
+  }
+
   return query<Row>(
     `SELECT r.id, r.status, r.description, r.image_url, r.created_at, r.updated_at,
-            l.name AS location_name, u.name AS student_name, w.name AS worker_name,
+            l.name AS location_name, l.description AS location_description,
+            u.name AS student_name, w.name AS worker_name,
             CASE WHEN ws.id IS NOT NULL THEN json_build_object(
               'id', ws.id,
               'image_url', ws.image_url,
@@ -194,18 +212,18 @@ export async function listContractorTasks(contractorId: string, status?: string)
        ORDER BY approved_at DESC NULLS LAST, submitted_at DESC LIMIT 1
      ) aws ON true
      ${TIMELINE_JOINS}
-     WHERE r.contractor_id = $1
-       ${active ? `AND r.status IN ('approved', 'assigned', 'in_progress', 'work_submitted')` : `AND r.status = $2`}
+     ${whereClause}
      ORDER BY
        CASE r.status
-         WHEN 'work_submitted' THEN 0
-         WHEN 'approved' THEN 1
-         WHEN 'in_progress' THEN 2
-         WHEN 'assigned' THEN 3
-         ELSE 4
+         WHEN 'pending' THEN 0
+         WHEN 'work_submitted' THEN 1
+         WHEN 'approved' THEN 2
+         WHEN 'in_progress' THEN 3
+         WHEN 'assigned' THEN 4
+         ELSE 5
        END,
        r.updated_at DESC`,
-    active ? [contractorId] : [contractorId, status]
+    params
   );
 }
 

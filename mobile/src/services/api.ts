@@ -173,6 +173,9 @@ export const api = {
   },
 
   // Worker
+  workerTasks(auth: string) {
+    return request<{ tasks: WorkerTask[] }>('/workers/tasks', { auth });
+  },
   workerTask(auth: string) {
     return request<{ task: WorkerTask | null }>('/workers/task', { auth });
   },

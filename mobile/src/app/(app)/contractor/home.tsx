@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -13,7 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError, resolveImageUrl } from '@/services/api';
-import type { Task } from '@/types';
+import type { ReportStatus, Task } from '@/types';
 import {
   EmptyState,
   ErrorView,
@@ -21,22 +21,33 @@ import {
   GroupedSection,
   LifecycleProgressBar,
   Screen,
-  SegmentedControl,
   Spinner,
+  StatusFilterBar,
   StatusIndicator,
   formatRelativeTime,
   getLatestMilestoneTimestamp,
   palette
 } from '@/components/ui';
 
-type TaskTab = 'active' | 'completed';
+type FilterValue = 'all' | ReportStatus;
 
-export default function ContractorTasks() {
+const CONTRACTOR_FILTERS: { value: FilterValue; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'pending', label: 'Reported' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'assigned', label: 'Assigned' },
+  { value: 'in_progress', label: 'Cleaning Started' },
+  { value: 'work_submitted', label: 'Cleaning Completed' },
+  { value: 'completed', label: 'Verified' },
+  { value: 'rejected', label: 'Rejected' }
+];
+
+export default function ContractorHome() {
   const { auth, signOut } = useAuth();
   const token = auth?.token ?? '';
 
-  const [tab, setTab] = useState<TaskTab>('active');
   const [tasks, setTasks] = useState<Task[] | null>(null);
+  const [filter, setFilter] = useState<FilterValue>('all');
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -45,15 +56,15 @@ export default function ContractorTasks() {
       if (isRefresh) setRefreshing(true);
       try {
         setError(null);
-        const res = await api.contractorTasks(token, tab === 'completed' ? 'completed' : undefined);
+        const res = await api.contractorTasks(token, 'all');
         setTasks(res.tasks);
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : 'Could not load tasks.');
+        setError(e instanceof ApiError ? e.message : 'Could not load reports.');
       } finally {
         setRefreshing(false);
       }
     },
-    [token, tab]
+    [token]
   );
 
   useFocusEffect(
@@ -62,16 +73,25 @@ export default function ContractorTasks() {
     }, [load])
   );
 
-  function onTabChange(next: TaskTab) {
-    setTasks(null);
-    setTab(next);
-  }
+  const counts = useMemo(() => {
+    if (!tasks) return {};
+    const map: Partial<Record<FilterValue, number>> = { all: tasks.length };
+    for (const t of tasks) {
+      map[t.status] = (map[t.status] ?? 0) + 1;
+    }
+    return map;
+  }, [tasks]);
+
+  const filteredTasks = useMemo(() => {
+    if (!tasks) return [];
+    if (filter === 'all') return tasks;
+    return tasks.filter((t) => t.status === filter);
+  }, [tasks, filter]);
 
   return (
     <Screen
-      title="Tasks"
+      title="Reports"
       subtitle={auth?.user.name}
-      edges={['top', 'left', 'right']}
       right={
         <Pressable onPress={signOut} hitSlop={8} style={styles.signOutBtn}>
           <Ionicons name="log-out-outline" size={18} color={palette.textSecondary} />
@@ -79,16 +99,14 @@ export default function ContractorTasks() {
         </Pressable>
       }
     >
-      <View style={styles.segmentWrap}>
-        <SegmentedControl
-          value={tab}
-          onChange={onTabChange}
-          options={[
-            { value: 'active', label: 'Active' },
-            { value: 'completed', label: 'Completed' }
-          ]}
+      {tasks && tasks.length > 0 ? (
+        <StatusFilterBar
+          options={CONTRACTOR_FILTERS}
+          value={filter}
+          onChange={setFilter}
+          counts={counts}
         />
-      </View>
+      ) : null}
 
       <ScrollView
         refreshControl={
@@ -99,28 +117,38 @@ export default function ContractorTasks() {
         {error && !tasks ? (
           <ErrorView message={error} onRetry={() => load(false)} />
         ) : !tasks ? (
-          <Spinner label="Loading tasks…" />
-        ) : tasks.length === 0 ? (
+          <Spinner label="Loading reports…" />
+        ) : filteredTasks.length === 0 ? (
           <EmptyState
-            icon="checkbox-outline"
-            title={tab === 'active' ? 'No active tasks' : 'No completed tasks yet'}
+            icon="clipboard-outline"
+            title={tasks.length === 0 ? 'No reports yet' : 'No matching reports'}
             body={
-              tab === 'active'
-                ? 'Approved reports and assigned cleaning tasks will appear here.'
-                : 'Approved cleaning completions will appear here.'
+              tasks.length === 0
+                ? 'Student cleaning reports will appear here for review, worker assignment, and verification.'
+                : 'No reports currently match this status.'
             }
           />
         ) : (
           <GroupedSection>
-            {tasks.map((t) => {
+            {filteredTasks.map((t) => {
               const thumb = resolveImageUrl(
                 t.pending_submission?.image_url ?? t.completed_image ?? t.image_url
               );
+              const milestoneTs = getLatestMilestoneTimestamp(t.status, t);
+              const subtitleParts: string[] = [];
+              if (t.student_name) subtitleParts.push(t.student_name);
+              if (t.worker_name) subtitleParts.push(`Worker: ${t.worker_name}`);
+
               return (
                 <GroupedRow
                   key={t.id}
                   chevron
-                  onPress={() => router.push(`/(app)/contractor/tasks/${t.id}`)}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/(app)/contractor/report/[id]',
+                      params: { id: t.id }
+                    })
+                  }
                 >
                   <View style={styles.rowInner}>
                     {thumb ? (
@@ -135,15 +163,16 @@ export default function ContractorTasks() {
                           {formatRelativeTime(t.updated_at ?? t.created_at)}
                         </Text>
                       </View>
-                      <Text style={styles.workerLine} numberOfLines={1}>
-                        {t.worker_name ? `Worker: ${t.worker_name}` : 'Unassigned'}
+                      <Text style={styles.desc} numberOfLines={1}>
+                        {t.description}
                       </Text>
+                      {subtitleParts.length > 0 ? (
+                        <Text style={styles.meta} numberOfLines={1}>
+                          {subtitleParts.join(' · ')}
+                        </Text>
+                      ) : null}
                       <View style={{ marginTop: 4 }}>
-                        <StatusIndicator
-                          status={t.status}
-                          compact
-                          timestamp={getLatestMilestoneTimestamp(t.status, t)}
-                        />
+                        <StatusIndicator status={t.status} compact timestamp={milestoneTs} />
                         <LifecycleProgressBar status={t.status} />
                       </View>
                     </View>
@@ -161,13 +190,13 @@ export default function ContractorTasks() {
 const styles = StyleSheet.create({
   signOutBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   signOutText: { fontSize: 13, fontWeight: '500', color: palette.textSecondary },
-  segmentWrap: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
-  content: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 },
+  content: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 24 },
   rowInner: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  thumb: { width: 52, height: 52, borderRadius: 8, backgroundColor: palette.border },
+  thumb: { width: 56, height: 56, borderRadius: 8, backgroundColor: palette.border },
   rowBody: { flex: 1, gap: 2 },
   rowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   location: { fontSize: 15, fontWeight: '600', color: palette.text, flex: 1 },
   time: { fontSize: 12, color: palette.textTertiary },
-  workerLine: { fontSize: 13, color: palette.textSecondary }
+  desc: { fontSize: 13, color: palette.textSecondary, lineHeight: 18 },
+  meta: { fontSize: 12, color: palette.textTertiary }
 });

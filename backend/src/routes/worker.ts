@@ -12,7 +12,16 @@ const submitWorkSchema = z.object({
   description: z.string().max(2000).optional()
 });
 
-// The worker's current task, if any.
+// All tasks assigned to this worker (active + completed).
+workerRouter.get('/tasks', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.json({ tasks: await worker.listMyTasks(req.user!.id) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// The worker's current active task, if any.
 workerRouter.get('/task', async (req: Request, res: Response, next: NextFunction) => {
   try {
     res.json({ task: await worker.getMyTask(req.user!.id) });

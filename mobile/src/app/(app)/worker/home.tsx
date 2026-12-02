@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -13,7 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError, resolveImageUrl } from '@/services/api';
-import type { Task } from '@/types';
+import type { ReportStatus, WorkerTask } from '@/types';
 import {
   EmptyState,
   ErrorView,
@@ -22,16 +22,29 @@ import {
   LifecycleProgressBar,
   Screen,
   Spinner,
+  StatusFilterBar,
   StatusIndicator,
   formatRelativeTime,
+  getLatestMilestoneTimestamp,
   palette
 } from '@/components/ui';
 
-export default function ContractorInbox() {
+type FilterValue = 'all' | Extract<ReportStatus, 'assigned' | 'in_progress' | 'work_submitted' | 'completed'>;
+
+const WORKER_FILTERS: { value: FilterValue; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'assigned', label: 'Assigned' },
+  { value: 'in_progress', label: 'Cleaning Started' },
+  { value: 'work_submitted', label: 'Cleaning Completed' },
+  { value: 'completed', label: 'Verified' }
+];
+
+export default function WorkerHome() {
   const { auth, signOut } = useAuth();
   const token = auth?.token ?? '';
 
-  const [reports, setReports] = useState<Task[] | null>(null);
+  const [tasks, setTasks] = useState<WorkerTask[] | null>(null);
+  const [filter, setFilter] = useState<FilterValue>('all');
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -40,10 +53,10 @@ export default function ContractorInbox() {
       if (isRefresh) setRefreshing(true);
       try {
         setError(null);
-        const res = await api.inbox(token);
-        setReports(res.reports);
+        const res = await api.workerTasks(token);
+        setTasks(res.tasks);
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : 'Could not load incoming reports.');
+        setError(e instanceof ApiError ? e.message : 'Could not load your tasks.');
       } finally {
         setRefreshing(false);
       }
@@ -57,11 +70,26 @@ export default function ContractorInbox() {
     }, [load])
   );
 
+  const counts = useMemo(() => {
+    if (!tasks) return {};
+    const map: Partial<Record<FilterValue, number>> = { all: tasks.length };
+    for (const t of tasks) {
+      const k = t.status as FilterValue;
+      map[k] = (map[k] ?? 0) + 1;
+    }
+    return map;
+  }, [tasks]);
+
+  const filteredTasks = useMemo(() => {
+    if (!tasks) return [];
+    if (filter === 'all') return tasks;
+    return tasks.filter((t) => t.status === filter);
+  }, [tasks, filter]);
+
   return (
     <Screen
-      title="Inbox"
+      title="Tasks"
       subtitle={auth?.user.name}
-      edges={['top', 'left', 'right']}
       right={
         <Pressable onPress={signOut} hitSlop={8} style={styles.signOutBtn}>
           <Ionicons name="log-out-outline" size={18} color={palette.textSecondary} />
@@ -69,31 +97,45 @@ export default function ContractorInbox() {
         </Pressable>
       }
     >
+      {tasks && tasks.length > 0 ? (
+        <StatusFilterBar
+          options={WORKER_FILTERS}
+          value={filter}
+          onChange={setFilter}
+          counts={counts}
+        />
+      ) : null}
+
       <ScrollView
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={palette.textSecondary} />
         }
         contentContainerStyle={styles.content}
       >
-        {error && !reports ? (
+        {error && !tasks ? (
           <ErrorView message={error} onRetry={() => load(false)} />
-        ) : !reports ? (
-          <Spinner label="Loading inbox…" />
-        ) : reports.length === 0 ? (
+        ) : !tasks ? (
+          <Spinner label="Loading assigned tasks…" />
+        ) : filteredTasks.length === 0 ? (
           <EmptyState
-            icon="file-tray-full-outline"
-            title="Inbox clear"
-            body="New student reports will appear here for review and assignment."
+            icon="clipboard-outline"
+            title={tasks.length === 0 ? 'No tasks yet' : 'No matching tasks'}
+            body={
+              tasks.length === 0
+                ? 'When a contractor assigns you a cleaning task, it will appear here.'
+                : 'No tasks currently match this status.'
+            }
           />
         ) : (
           <GroupedSection>
-            {reports.map((r) => {
-              const thumb = resolveImageUrl(r.image_url);
+            {filteredTasks.map((t) => {
+              const thumb = resolveImageUrl(t.latest_submission_image ?? t.complaint_image);
+              const milestoneTs = getLatestMilestoneTimestamp(t.status, t);
               return (
                 <GroupedRow
-                  key={r.id}
+                  key={t.id}
                   chevron
-                  onPress={() => router.push(`/(app)/contractor/inbox/${r.id}`)}
+                  onPress={() => router.push(`/(app)/worker/work/${t.id}`)}
                 >
                   <View style={styles.rowInner}>
                     {thumb ? (
@@ -102,23 +144,23 @@ export default function ContractorInbox() {
                     <View style={styles.rowBody}>
                       <View style={styles.rowTop}>
                         <Text style={styles.location} numberOfLines={1}>
-                          {r.location_name ?? 'Campus Location'}
+                          {t.location_name ?? 'Campus Location'}
                         </Text>
-                        <Text style={styles.time}>{formatRelativeTime(r.created_at)}</Text>
+                        <Text style={styles.time}>
+                          {formatRelativeTime(t.updated_at ?? t.created_at)}
+                        </Text>
                       </View>
                       <Text style={styles.desc} numberOfLines={2}>
-                        {r.description}
+                        {t.description}
                       </Text>
-                      {r.student_name ? (
-                        <Text style={styles.meta}>Reported by {r.student_name}</Text>
+                      {t.latest_rejection_remarks ? (
+                        <Text style={styles.revisionNote} numberOfLines={1}>
+                          Revision requested: {t.latest_rejection_remarks}
+                        </Text>
                       ) : null}
                       <View style={{ marginTop: 4 }}>
-                        <StatusIndicator
-                          status={r.status}
-                          compact
-                          timestamp={r.reported_at ?? r.created_at}
-                        />
-                        <LifecycleProgressBar status={r.status} />
+                        <StatusIndicator status={t.status} compact timestamp={milestoneTs} />
+                        <LifecycleProgressBar status={t.status} />
                       </View>
                     </View>
                   </View>
@@ -137,11 +179,11 @@ const styles = StyleSheet.create({
   signOutText: { fontSize: 13, fontWeight: '500', color: palette.textSecondary },
   content: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 24 },
   rowInner: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  thumb: { width: 52, height: 52, borderRadius: 8, backgroundColor: palette.border },
+  thumb: { width: 56, height: 56, borderRadius: 8, backgroundColor: palette.border },
   rowBody: { flex: 1, gap: 2 },
   rowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   location: { fontSize: 15, fontWeight: '600', color: palette.text, flex: 1 },
   time: { fontSize: 12, color: palette.textTertiary },
   desc: { fontSize: 13, color: palette.textSecondary, lineHeight: 18 },
-  meta: { fontSize: 12, color: palette.textTertiary, marginTop: 2 }
+  revisionNote: { fontSize: 12, fontWeight: '500', color: palette.danger, marginTop: 2 }
 });

@@ -4,6 +4,7 @@ import {
   Image,
   Modal,
   Pressable,
+  ScrollView,
   StatusBar,
   StyleProp,
   StyleSheet,
@@ -434,6 +435,53 @@ export function SegmentedControl<T extends string>({
   );
 }
 
+export function StatusFilterBar<T extends string>({
+  options,
+  value,
+  onChange,
+  counts
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+  counts?: Partial<Record<T, number>>;
+}) {
+  return (
+    <View style={styles.filterStrip}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterStripContent}
+      >
+        {options.map((opt) => {
+          const active = opt.value === value;
+          const count = counts?.[opt.value];
+          return (
+            <Pressable
+              key={opt.value}
+              onPress={() => onChange(opt.value)}
+              style={({ pressed }) => [
+                styles.filterItem,
+                active && styles.filterItemActive,
+                pressed && !active && { backgroundColor: palette.surfaceSubtle }
+              ]}
+            >
+              <Text style={[styles.filterLabel, active && styles.filterLabelActive]}>
+                {opt.label}
+                {typeof count === 'number' && count > 0 ? (
+                  <Text style={[styles.filterCount, active && styles.filterCountActive]}>
+                    {` · ${count}`}
+                  </Text>
+                ) : null}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
 export function PrimaryButton({
   label,
   onPress,
@@ -766,6 +814,46 @@ const styles = StyleSheet.create({
   segmentLabelActive: {
     fontWeight: '600',
     color: palette.text
+  },
+
+  filterStrip: {
+    backgroundColor: palette.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: palette.border
+  },
+  filterStripContent: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 8
+  },
+  filterItem: {
+    backgroundColor: palette.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.borderStrong,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6
+  },
+  filterItemActive: {
+    backgroundColor: palette.text,
+    borderColor: palette.text
+  },
+  filterLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: palette.textSecondary
+  },
+  filterLabelActive: {
+    color: '#FFFFFF',
+    fontWeight: '600'
+  },
+  filterCount: {
+    fontSize: 12,
+    color: palette.textTertiary,
+    fontVariant: ['tabular-nums']
+  },
+  filterCountActive: {
+    color: '#D1D1D6'
   },
 
   primaryBtn: {
