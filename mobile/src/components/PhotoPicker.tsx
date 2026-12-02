@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Alert, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
-import { palette } from '@/components/ui';
+import { ImageViewerModal, palette } from '@/components/ui';
 
 export interface PickedPhoto {
   uri: string;
@@ -19,6 +19,8 @@ export function PhotoPicker({
   onChange: (photo: PickedPhoto | null) => void;
   disabled?: boolean;
 }) {
+  const [viewerOpen, setViewerOpen] = useState(false);
+
   async function takePhoto() {
     try {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
@@ -57,32 +59,52 @@ export function PhotoPicker({
 
   if (photo) {
     return (
-      <View style={styles.previewContainer}>
-        <Image
-          source={{ uri: photo.uri }}
-          style={[styles.previewImage, { aspectRatio: photo.aspectRatio ?? 4 / 3 }]}
-          resizeMode="contain"
-        />
-        <View style={styles.previewActions}>
+      <>
+        <View style={styles.previewCard}>
           <Pressable
-            disabled={disabled}
-            onPress={takePhoto}
-            style={({ pressed }) => [styles.previewActionBtn, pressed && { opacity: 0.7 }]}
+            onPress={() => setViewerOpen(true)}
+            style={({ pressed }) => [styles.thumbWrap, pressed && { opacity: 0.9 }]}
           >
-            <Ionicons name="camera-outline" size={16} color={palette.accent} />
-            <Text style={styles.previewActionText}>Retake</Text>
+            <Image
+              source={{ uri: photo.uri }}
+              style={[styles.previewImage, { aspectRatio: photo.aspectRatio ?? 4 / 3 }]}
+              resizeMode="contain"
+            />
+            <View style={styles.zoomHint}>
+              <Ionicons name="expand-outline" size={12} color="#FFFFFF" />
+            </View>
           </Pressable>
-          <View style={styles.previewDivider} />
-          <Pressable
-            disabled={disabled}
-            onPress={() => onChange(null)}
-            style={({ pressed }) => [styles.previewActionBtn, pressed && { opacity: 0.7 }]}
-          >
-            <Ionicons name="trash-outline" size={16} color={palette.danger} />
-            <Text style={[styles.previewActionText, { color: palette.danger }]}>Remove</Text>
-          </Pressable>
+
+          <View style={styles.sideMeta}>
+            <Text style={styles.readyTitle}>Photo attached</Text>
+            <Text style={styles.readySub}>Tap photo to preview & zoom</Text>
+            <View style={styles.actionRow}>
+              <Pressable
+                disabled={disabled}
+                onPress={takePhoto}
+                style={({ pressed }) => [styles.actionChip, pressed && { opacity: 0.7 }]}
+              >
+                <Ionicons name="camera-outline" size={14} color={palette.accent} />
+                <Text style={styles.actionText}>Retake</Text>
+              </Pressable>
+              <Pressable
+                disabled={disabled}
+                onPress={() => onChange(null)}
+                style={({ pressed }) => [styles.actionChip, pressed && { opacity: 0.7 }]}
+              >
+                <Ionicons name="trash-outline" size={14} color={palette.danger} />
+                <Text style={[styles.actionText, { color: palette.danger }]}>Remove</Text>
+              </Pressable>
+            </View>
+          </View>
         </View>
-      </View>
+
+        <ImageViewerModal
+          uri={photo.uri}
+          visible={viewerOpen}
+          onClose={() => setViewerOpen(false)}
+        />
+      </>
     );
   }
 
@@ -112,35 +134,51 @@ const styles = StyleSheet.create({
   },
   pickerTitle: { fontSize: 15, fontWeight: '600', color: palette.text, marginTop: 2 },
   pickerHint: { fontSize: 12, color: palette.textSecondary },
-  previewContainer: {
+  previewCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
     backgroundColor: palette.surface,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: palette.border,
-    overflow: 'hidden'
+    padding: 10
   },
-  previewImage: {
-    width: '100%',
+  thumbWrap: {
+    position: 'relative',
+    borderRadius: 8,
+    overflow: 'hidden',
     backgroundColor: palette.surfaceSubtle
   },
-  previewActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: palette.border
+  previewImage: {
+    height: 92,
+    maxWidth: 130
   },
-  previewActionBtn: {
+  zoomHint: {
+    position: 'absolute',
+    right: 4,
+    bottom: 4,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderRadius: 5,
+    padding: 3
+  },
+  sideMeta: {
     flex: 1,
+    gap: 3
+  },
+  readyTitle: { fontSize: 14, fontWeight: '600', color: palette.text },
+  readySub: { fontSize: 12, color: palette.textSecondary },
+  actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12
+    gap: 14,
+    marginTop: 6
   },
-  previewActionText: { fontSize: 13, fontWeight: '600', color: palette.accent },
-  previewDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: 20,
-    backgroundColor: palette.border
-  }
+  actionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 4
+  },
+  actionText: { fontSize: 13, fontWeight: '600', color: palette.accent }
 });

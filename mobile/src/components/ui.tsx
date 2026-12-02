@@ -14,6 +14,8 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { resolveImageUrl } from '@/services/api';
 import type { LifecycleTimestamps, ReportStatus } from '@/types';
@@ -657,6 +659,111 @@ export function Spinner({ label }: { label?: string }) {
   );
 }
 
+export function ImageViewerModal({
+  uri,
+  visible,
+  onClose
+}: {
+  uri: string | null;
+  visible: boolean;
+  onClose: () => void;
+}) {
+  const scale = useSharedValue(1);
+  const savedScale = useSharedValue(1);
+  const translateX = useSharedValue(0);
+  const translateY = useSharedValue(0);
+  const savedTranslateX = useSharedValue(0);
+  const savedTranslateY = useSharedValue(0);
+
+  function resetTransform() {
+    scale.value = withTiming(1);
+    savedScale.value = 1;
+    translateX.value = withTiming(0);
+    translateY.value = withTiming(0);
+    savedTranslateX.value = 0;
+    savedTranslateY.value = 0;
+  }
+
+  function handleClose() {
+    resetTransform();
+    onClose();
+  }
+
+  const pinch = Gesture.Pinch()
+    .onUpdate((e) => {
+      scale.value = Math.min(4, Math.max(1, savedScale.value * e.scale));
+    })
+    .onEnd(() => {
+      if (scale.value <= 1.05) {
+        scale.value = withTiming(1);
+        savedScale.value = 1;
+        translateX.value = withTiming(0);
+        translateY.value = withTiming(0);
+        savedTranslateX.value = 0;
+        savedTranslateY.value = 0;
+      } else {
+        savedScale.value = scale.value;
+      }
+    });
+
+  const pan = Gesture.Pan()
+    .onUpdate((e) => {
+      if (savedScale.value > 1) {
+        translateX.value = savedTranslateX.value + e.translationX;
+        translateY.value = savedTranslateY.value + e.translationY;
+      }
+    })
+    .onEnd(() => {
+      savedTranslateX.value = translateX.value;
+      savedTranslateY.value = translateY.value;
+    });
+
+  const doubleTap = Gesture.Tap()
+    .numberOfTaps(2)
+    .onEnd(() => {
+      if (savedScale.value > 1.1) {
+        scale.value = withTiming(1);
+        savedScale.value = 1;
+        translateX.value = withTiming(0);
+        translateY.value = withTiming(0);
+        savedTranslateX.value = 0;
+        savedTranslateY.value = 0;
+      } else {
+        scale.value = withTiming(2.5);
+        savedScale.value = 2.5;
+      }
+    });
+
+  const composed = Gesture.Simultaneous(pinch, pan, doubleTap);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: translateX.value },
+      { translateY: translateY.value },
+      { scale: scale.value }
+    ]
+  }));
+
+  if (!uri) return null;
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose}>
+      <GestureHandlerRootView style={styles.modalBackdrop}>
+        <StatusBar barStyle="light-content" />
+        <Pressable style={styles.modalClose} onPress={handleClose} hitSlop={12}>
+          <Ionicons name="close" size={24} color="#FFFFFF" />
+        </Pressable>
+        <GestureDetector gesture={composed}>
+          <Animated.View style={[styles.modalImageWrap, animatedStyle]}>
+            <Image source={{ uri }} style={styles.modalImage} resizeMode="contain" />
+          </Animated.View>
+        </GestureDetector>
+        <Text style={styles.modalHint}>Pinch or double-tap to zoom</Text>
+      </GestureHandlerRootView>
+    </Modal>
+  );
+}
+
 export function ZoomableImage({
   uri,
   caption
@@ -672,7 +779,10 @@ export function ZoomableImage({
 
   return (
     <>
-      <Pressable onPress={() => setOpen(true)} style={({ pressed }) => [pressed && { opacity: 0.92 }]}>
+      <Pressable
+        onPress={() => setOpen(true)}
+        style={({ pressed }) => [styles.compactImageOuter, pressed && { opacity: 0.9 }]}
+      >
         <View style={styles.imageFrame}>
           <Image
             source={{ uri: resolved }}
@@ -686,21 +796,13 @@ export function ZoomableImage({
             }}
           />
           <View style={styles.zoomHint}>
-            <Ionicons name="expand-outline" size={14} color="#FFFFFF" />
+            <Ionicons name="expand-outline" size={13} color="#FFFFFF" />
           </View>
         </View>
         {caption ? <Text style={styles.imageCaption}>{caption}</Text> : null}
       </Pressable>
 
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <View style={styles.modalBackdrop}>
-          <StatusBar barStyle="light-content" />
-          <Pressable style={styles.modalClose} onPress={() => setOpen(false)} hitSlop={12}>
-            <Ionicons name="close" size={24} color="#FFFFFF" />
-          </Pressable>
-          <Image source={{ uri: resolved }} style={styles.modalImage} resizeMode="contain" />
-        </View>
-      </Modal>
+      <ImageViewerModal uri={resolved} visible={open} onClose={() => setOpen(false)} />
     </>
   );
 }
@@ -996,20 +1098,25 @@ const styles = StyleSheet.create({
   spinner: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 32 },
   spinnerLabel: { fontSize: 13, color: palette.textSecondary },
 
+  compactImageOuter: {
+    alignSelf: 'flex-start'
+  },
   imageFrame: {
     position: 'relative',
     borderRadius: 10,
     overflow: 'hidden',
-    backgroundColor: palette.border
+    backgroundColor: palette.surfaceSubtle,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.border
   },
-  image: { width: '100%' },
+  image: { height: 140, maxWidth: '100%' },
   zoomHint: {
     position: 'absolute',
-    right: 8,
-    bottom: 8,
+    right: 6,
+    bottom: 6,
     backgroundColor: 'rgba(0,0,0,0.55)',
     borderRadius: 6,
-    padding: 5
+    padding: 4
   },
   imageCaption: { fontSize: 12, color: palette.textSecondary, marginTop: 6 },
   modalBackdrop: {
@@ -1030,5 +1137,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  modalImage: { width: '100%', height: '82%' }
+  modalImageWrap: {
+    width: '100%',
+    height: '82%',
+    justifyContent: 'center',
+    alignItems: 'center'
+  },
+  modalImage: { width: '100%', height: '100%' },
+  modalHint: {
+    position: 'absolute',
+    bottom: 36,
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.65)'
+  }
 });
