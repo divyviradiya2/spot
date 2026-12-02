@@ -40,6 +40,7 @@ export default function SignInScreen() {
           ? e.message
           : 'Could not sign in. Check your connection and try again.'
       );
+    } finally {
       setSubmitting(false);
     }
   }

@@ -1,6 +1,6 @@
 import { Component, ReactNode, useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { Redirect, Stack, useSegments } from 'expo-router';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 
@@ -29,7 +29,6 @@ class CrashScreen extends Component<{ children: ReactNode }, { error: string | n
 
 function RootNavigator() {
   const { auth, ready } = useAuth();
-  const segments = useSegments();
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});
@@ -43,25 +42,16 @@ function RootNavigator() {
     );
   }
 
-  const inAuthGroup = segments[0] === '(auth)';
-
-  if (!auth && !inAuthGroup) {
-    return (
-      <Stack screenOptions={{ headerShown: false }}>
-        <Redirect href="/(auth)/sign-in" />
-      </Stack>
-    );
-  }
-
-  if (auth && inAuthGroup) {
-    return (
-      <Stack screenOptions={{ headerShown: false }}>
-        <Redirect href="/(app)" />
-      </Stack>
-    );
-  }
-
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Protected guard={Boolean(auth)}>
+        <Stack.Screen name="(app)" />
+      </Stack.Protected>
+      <Stack.Protected guard={!auth}>
+        <Stack.Screen name="(auth)" />
+      </Stack.Protected>
+    </Stack>
+  );
 }
 
 export default function RootLayout() {
