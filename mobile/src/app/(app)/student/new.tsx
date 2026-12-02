@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -11,7 +12,6 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Picker } from '@react-native-picker/picker';
 
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError } from '@/services/api';
@@ -28,17 +28,28 @@ import {
 } from '@/components/ui';
 import { PhotoPicker, type PickedPhoto } from '@/components/PhotoPicker';
 
+interface AnchorRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export default function NewReportScreen() {
   const { auth } = useAuth();
   const token = auth?.token ?? '';
 
   const [locations, setLocations] = useState<Location[] | null>(null);
   const [locationId, setLocationId] = useState<string | null>(null);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [anchor, setAnchor] = useState<AnchorRect | null>(null);
   const [description, setDescription] = useState('');
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const triggerRef = useRef<ComponentRef<typeof View>>(null);
 
   const loadLocations = useCallback(() => {
     setLoadError(null);
@@ -52,8 +63,17 @@ export default function NewReportScreen() {
     loadLocations();
   }, [loadLocations]);
 
+  const selectedLocation = locations?.find((l) => l.id === locationId) ?? null;
   const trimmedDesc = description.trim();
   const canSubmit = Boolean(photo && locationId && trimmedDesc.length >= 5 && !submitting);
+
+  function openDropdown() {
+    if (submitting || !locations?.length) return;
+    triggerRef.current?.measureInWindow((x, y, width, height) => {
+      setAnchor({ x, y, width, height });
+      setDropdownOpen(true);
+    });
+  }
 
   async function onSubmit() {
     if (!photo || !locationId || trimmedDesc.length < 5) return;
@@ -101,29 +121,35 @@ export default function NewReportScreen() {
                   </GroupedRow>
                 </GroupedSection>
               ) : (
-                <View style={styles.pickerWrap}>
-                  <Picker
-                    mode="dropdown"
-                    enabled={!submitting}
-                    selectedValue={locationId ?? ''}
-                    onValueChange={(value) => setLocationId(value ? String(value) : null)}
-                    style={styles.picker}
-                    dropdownIconColor={palette.textSecondary}
-                  >
-                    <Picker.Item
-                      label="Select a campus location"
-                      value=""
-                      color={palette.textTertiary}
-                    />
-                    {locations.map((loc) => (
-                      <Picker.Item
-                        key={loc.id}
-                        label={loc.description ? `${loc.name} — ${loc.description}` : loc.name}
-                        value={loc.id}
-                        color={palette.text}
-                      />
-                    ))}
-                  </Picker>
+                <View ref={triggerRef} collapsable={false}>
+                  <GroupedSection>
+                    <GroupedRow onPress={openDropdown}>
+                      <View style={styles.locRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text
+                            style={[
+                              styles.triggerTitle,
+                              !selectedLocation && { color: palette.textTertiary, fontWeight: '400' }
+                            ]}
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                          >
+                            {selectedLocation ? selectedLocation.name : 'Select a campus location'}
+                          </Text>
+                          {selectedLocation?.description ? (
+                            <Text style={styles.locDesc} numberOfLines={1} ellipsizeMode="tail">
+                              {selectedLocation.description}
+                            </Text>
+                          ) : null}
+                        </View>
+                        <Ionicons
+                          name={dropdownOpen ? 'chevron-up' : 'chevron-down'}
+                          size={18}
+                          color={palette.textSecondary}
+                        />
+                      </View>
+                    </GroupedRow>
+                  </GroupedSection>
                 </View>
               )}
 
@@ -171,6 +197,72 @@ export default function NewReportScreen() {
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <Modal
+        visible={dropdownOpen && Boolean(anchor)}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setDropdownOpen(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setDropdownOpen(false)}>
+          {anchor ? (
+            <Pressable
+              onPress={(e) => e.stopPropagation()}
+              style={[
+                styles.menuCard,
+                {
+                  top: anchor.y + anchor.height + 6,
+                  left: anchor.x,
+                  width: anchor.width
+                }
+              ]}
+            >
+              <ScrollView bounces={false} style={styles.menuScroll}>
+                {(locations ?? []).map((loc, idx) => {
+                  const selected = locationId === loc.id;
+                  return (
+                    <View key={loc.id}>
+                      {idx > 0 ? <View style={styles.menuDivider} /> : null}
+                      <Pressable
+                        onPress={() => {
+                          setLocationId(loc.id);
+                          setDropdownOpen(false);
+                        }}
+                        style={({ pressed }) => [
+                          styles.menuItem,
+                          selected && { backgroundColor: palette.accentSoft },
+                          pressed && !selected && { backgroundColor: palette.surfaceSubtle }
+                        ]}
+                      >
+                        <View style={styles.locRow}>
+                          <View style={{ flex: 1 }}>
+                            <Text
+                              style={[styles.locName, selected && { color: palette.accent }]}
+                              numberOfLines={1}
+                              ellipsizeMode="tail"
+                            >
+                              {loc.name}
+                            </Text>
+                            {loc.description ? (
+                              <Text style={styles.locDesc} numberOfLines={1} ellipsizeMode="tail">
+                                {loc.description}
+                              </Text>
+                            ) : null}
+                          </View>
+                          {selected ? (
+                            <Ionicons name="checkmark" size={18} color={palette.accent} />
+                          ) : null}
+                        </View>
+                      </Pressable>
+                    </View>
+                  );
+                })}
+              </ScrollView>
+            </Pressable>
+          ) : null}
+        </Pressable>
+      </Modal>
     </Screen>
   );
 }
@@ -178,18 +270,38 @@ export default function NewReportScreen() {
 const styles = StyleSheet.create({
   backBtn: { paddingRight: 4, paddingVertical: 2 },
   content: { paddingHorizontal: 16, paddingBottom: 36, flexGrow: 1 },
-  pickerWrap: {
+  locRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  triggerTitle: { fontSize: 15, fontWeight: '600', color: palette.text },
+  locName: { fontSize: 15, fontWeight: '600', color: palette.text },
+  locDesc: { fontSize: 12.5, color: palette.textSecondary, marginTop: 2 },
+  emptyHint: { fontSize: 14, color: palette.textSecondary },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.12)'
+  },
+  menuCard: {
+    position: 'absolute',
     backgroundColor: palette.surface,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: palette.border,
-    overflow: 'hidden'
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6
   },
-  picker: {
-    color: palette.text,
-    height: Platform.OS === 'android' ? 52 : undefined
+  menuScroll: { maxHeight: 260 },
+  menuItem: {
+    paddingHorizontal: 14,
+    paddingVertical: 12
   },
-  emptyHint: { fontSize: 14, color: palette.textSecondary },
+  menuDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: palette.border,
+    marginLeft: 14
+  },
   charHint: { fontSize: 12, color: palette.warn },
   textAreaWrap: {
     backgroundColor: palette.surface,
