@@ -78,7 +78,7 @@ export default function InboxDetail() {
       });
       setRemarks('');
       if (decision === 'rejected') {
-        router.replace('/(app)/contractor/inbox');
+        router.replace('/contractor/inbox');
       } else {
         await load(false);
       }
@@ -95,7 +95,7 @@ export default function InboxDetail() {
     setError(null);
     try {
       await api.assignWorker(token, id as string, selectedWorker);
-      router.replace('/(app)/contractor/tasks');
+      router.replace('/contractor/tasks');
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Assignment failed.');
       setBusy(false);
