@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { Picker } from '@react-native-picker/picker';
 
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError } from '@/services/api';
@@ -33,7 +34,6 @@ export default function NewReportScreen() {
 
   const [locations, setLocations] = useState<Location[] | null>(null);
   const [locationId, setLocationId] = useState<string | null>(null);
-  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [description, setDescription] = useState('');
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -52,7 +52,6 @@ export default function NewReportScreen() {
     loadLocations();
   }, [loadLocations]);
 
-  const selectedLocation = locations?.find((l) => l.id === locationId) ?? null;
   const trimmedDesc = description.trim();
   const canSubmit = Boolean(photo && locationId && trimmedDesc.length >= 5 && !submitting);
 
@@ -102,77 +101,30 @@ export default function NewReportScreen() {
                   </GroupedRow>
                 </GroupedSection>
               ) : (
-                <>
-                  <GroupedSection>
-                    <GroupedRow
-                      onPress={() => {
-                        if (!submitting) setDropdownOpen((v) => !v);
-                      }}
-                    >
-                      <View style={styles.locRow}>
-                        <View style={{ flex: 1 }}>
-                          <Text
-                            style={[
-                              styles.dropdownTriggerText,
-                              !selectedLocation && { color: palette.textTertiary, fontWeight: '400' }
-                            ]}
-                            numberOfLines={1}
-                          >
-                            {selectedLocation ? selectedLocation.name : 'Select a campus location'}
-                          </Text>
-                          {selectedLocation?.description ? (
-                            <Text style={styles.locDesc} numberOfLines={1}>
-                              {selectedLocation.description}
-                            </Text>
-                          ) : null}
-                        </View>
-                        <Ionicons
-                          name={dropdownOpen ? 'chevron-up' : 'chevron-down'}
-                          size={18}
-                          color={palette.textSecondary}
-                        />
-                      </View>
-                    </GroupedRow>
-                  </GroupedSection>
-
-                  {dropdownOpen ? (
-                    <View style={styles.dropdownMenuWrap}>
-                      <GroupedSection>
-                        <ScrollView nestedScrollEnabled style={styles.dropdownScroll}>
-                          {locations.map((loc, idx) => {
-                            const selected = locationId === loc.id;
-                            return (
-                              <View key={loc.id}>
-                                {idx > 0 ? <View style={styles.dropdownDivider} /> : null}
-                                <GroupedRow
-                                  onPress={() => {
-                                    setLocationId(loc.id);
-                                    setDropdownOpen(false);
-                                  }}
-                                  style={selected ? { backgroundColor: palette.accentSoft } : undefined}
-                                >
-                                  <View style={styles.locRow}>
-                                    <View style={{ flex: 1 }}>
-                                      <Text style={[styles.locName, selected && { color: palette.accent }]}>
-                                        {loc.name}
-                                      </Text>
-                                      {loc.description ? (
-                                        <Text style={styles.locDesc}>{loc.description}</Text>
-                                      ) : null}
-                                    </View>
-                                    {selected ? (
-                                      <Ionicons name="checkmark" size={18} color={palette.accent} />
-                                    ) : null}
-                                  </View>
-                                </GroupedRow>
-                              </View>
-                            );
-                          })}
-                        </ScrollView>
-                      </GroupedSection>
-                    </View>
-                  ) : null}
-                </>
+                <View style={styles.pickerWrap}>
+                  <Picker
+                    mode="dropdown"
+                    enabled={!submitting}
+                    selectedValue={locationId ?? ''}
+                    onValueChange={(value) => setLocationId(value ? String(value) : null)}
+                    style={styles.picker}
+                    dropdownIconColor={palette.textSecondary}
+                  >
+                    <Picker.Item
+                      label="Select a campus location"
+                      value=""
+                      color={palette.textTertiary}
+                    />
+                    {locations.map((loc) => (
+                      <Picker.Item
+                        key={loc.id}
+                        label={loc.description ? `${loc.name} — ${loc.description}` : loc.name}
+                        value={loc.id}
+                        color={palette.text}
+                      />
+                    ))}
+                  </Picker>
+                </View>
               )}
 
               <SectionHeader title="Photo of Issue" />
@@ -226,17 +178,17 @@ export default function NewReportScreen() {
 const styles = StyleSheet.create({
   backBtn: { paddingRight: 4, paddingVertical: 2 },
   content: { paddingHorizontal: 16, paddingBottom: 36, flexGrow: 1 },
-  locRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  dropdownTriggerText: { fontSize: 15, fontWeight: '600', color: palette.text },
-  dropdownMenuWrap: { marginTop: 6 },
-  dropdownScroll: { maxHeight: 240 },
-  dropdownDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: palette.border,
-    marginLeft: 14
+  pickerWrap: {
+    backgroundColor: palette.surface,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.border,
+    overflow: 'hidden'
   },
-  locName: { fontSize: 15, fontWeight: '600', color: palette.text },
-  locDesc: { fontSize: 13, color: palette.textSecondary, marginTop: 1 },
+  picker: {
+    color: palette.text,
+    height: Platform.OS === 'android' ? 52 : undefined
+  },
   emptyHint: { fontSize: 14, color: palette.textSecondary },
   charHint: { fontSize: 12, color: palette.warn },
   textAreaWrap: {
