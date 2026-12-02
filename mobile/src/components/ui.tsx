@@ -38,7 +38,7 @@ export const palette = {
   dangerSoft: '#FEF2F2'
 };
 
-export const HEADER_OFFSET = 72;
+export const HEADER_OFFSET = 84;
 
 export function useHeaderInset(): number {
   const insets = useSafeAreaInsets();
