@@ -169,11 +169,6 @@ export default function WorkerHome() {
                       <Text style={styles.desc} numberOfLines={2}>
                         {t.description}
                       </Text>
-                      {t.latest_rejection_remarks ? (
-                        <Text style={styles.revisionNote} numberOfLines={1}>
-                          Revision requested: {t.latest_rejection_remarks}
-                        </Text>
-                      ) : null}
                       <View style={{ marginTop: 4 }}>
                         <StatusIndicator
                           status={t.status}
@@ -208,6 +203,5 @@ const styles = StyleSheet.create({
   rowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   location: { fontSize: 15, fontWeight: '600', color: palette.text, flex: 1 },
   time: { fontSize: 12, color: palette.textTertiary },
-  desc: { fontSize: 13, color: palette.textSecondary, lineHeight: 18 },
-  revisionNote: { fontSize: 12, fontWeight: '500', color: palette.danger, marginTop: 2 }
+  desc: { fontSize: 13, color: palette.textSecondary, lineHeight: 18 }
 });

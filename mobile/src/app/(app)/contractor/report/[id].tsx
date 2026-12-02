@@ -351,7 +351,7 @@ export default function ContractorReportDetail() {
           <Modal
             visible={modal !== null}
             transparent
-            animationType="slide"
+            animationType="fade"
             statusBarTranslucent
             onRequestClose={() => setModal(null)}
           >
@@ -502,7 +502,7 @@ const styles = StyleSheet.create({
 
   sheetBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    backgroundColor: 'rgba(0, 0, 0, 0.16)',
     justifyContent: 'flex-end'
   },
   sheetCard: {

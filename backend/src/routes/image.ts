@@ -107,7 +107,7 @@ imageRouter.post(
         const base64 = `data:${mime};base64,${file.buffer.toString('base64')}`;
         const result = await cloudinary.uploader.upload(base64, {
           folder: 'campus-cleaning',
-          transformation: [{ width: 1600, height: 1600, fit: 'limit' }, { quality: 'auto:good' }]
+          transformation: [{ width: 1600, height: 1600, crop: 'limit' }, { quality: 'auto:good' }]
         });
         return res.json({ imageUrl: result.secure_url });
       }

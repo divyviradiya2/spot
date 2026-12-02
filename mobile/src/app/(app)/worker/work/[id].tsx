@@ -182,15 +182,6 @@ export default function WorkerTaskWork() {
                   <Text style={styles.bodyText}>{status.description}</Text>
                 </View>
               </GroupedRow>
-
-              {isWorkRejected && status.rejection_remarks ? (
-                <GroupedRow>
-                  <View style={{ gap: 3 }}>
-                    <Text style={styles.rejectedLabel}>Rejection Feedback</Text>
-                    <Text style={styles.bodyText}>{status.rejection_remarks}</Text>
-                  </View>
-                </GroupedRow>
-              ) : null}
             </GroupedSection>
 
             {/* Submitted / Verified Cleaning Photo */}
@@ -263,7 +254,7 @@ export default function WorkerTaskWork() {
           <Modal
             visible={submitModalOpen}
             transparent
-            animationType="slide"
+            animationType="fade"
             statusBarTranslucent
             onRequestClose={() => setSubmitModalOpen(false)}
           >
@@ -350,7 +341,7 @@ const styles = StyleSheet.create({
   },
   sheetBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    backgroundColor: 'rgba(0, 0, 0, 0.16)',
     justifyContent: 'flex-end'
   },
   sheetCard: {

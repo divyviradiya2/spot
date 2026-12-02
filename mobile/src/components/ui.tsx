@@ -260,24 +260,18 @@ export function LifecycleProgressBar({
 }) {
   const effective = getDisplayStatus(status, latestSubmissionStatus);
   const meta = STATUS_META[effective] ?? { step: 1, color: palette.accent };
-  const isReportRejected = effective === 'rejected';
-  const isWorkRejected = effective === 'work_rejected';
 
   return (
     <View style={styles.progressTrack} accessibilityLabel={`Stage ${meta.step} of 6`}>
       {[1, 2, 3, 4, 5, 6].map((idx) => {
         const filled = idx <= meta.step;
-        let color = palette.border;
-        if (filled) {
-          if (effective === 'completed') color = palette.success;
-          else if (isReportRejected && idx === 2) color = palette.danger;
-          else if (isWorkRejected && idx === 5) color = palette.danger;
-          else color = palette.accent;
-        }
         return (
           <View
             key={idx}
-            style={[styles.progressSegment, { backgroundColor: color }]}
+            style={[
+              styles.progressSegment,
+              { backgroundColor: filled ? meta.color : palette.border }
+            ]}
           />
         );
       })}
