@@ -55,7 +55,23 @@ async function seed() {
       { name: 'Main Library - Study Hall', description: 'Second floor, east wing' },
       { name: 'Cafeteria', description: 'Ground floor, main dining area' },
       { name: 'Block A - Restrooms', description: 'First floor, block A' },
-      { name: 'Gymnasium', description: 'Ground floor, sports complex' }
+      { name: 'Gymnasium', description: 'Ground floor, sports complex' },
+      { name: 'Block B - Lecture Hall 101', description: 'Ground floor, west corridor' },
+      { name: 'Block B - Lecture Hall 204', description: 'Second floor, north wing' },
+      { name: 'Computer Science Lab 1', description: 'Third floor, tech building' },
+      { name: 'Computer Science Lab 2', description: 'Third floor, south wing' },
+      { name: 'Engineering Workshop', description: 'Ground floor, annex building' },
+      { name: 'Student Center Lounge', description: 'First floor, central atrium' },
+      { name: 'Auditorium Foyer', description: 'Main entrance, cultural block' },
+      { name: 'Hostel 1 - Common Room', description: 'Ground floor, boys hostel 1' },
+      { name: 'Hostel 2 - Dining Mess', description: 'Ground floor, girls hostel 2' },
+      { name: 'Chemistry Lab Corridor', description: 'Second floor, science block' },
+      { name: 'Physics Lab - East', description: 'First floor, science block' },
+      { name: 'Administration Reception', description: 'Ground floor, admin block' },
+      { name: 'Medical & First Aid Room', description: 'Ground floor, student welfare wing' },
+      { name: 'Parking Lot - Gate 2', description: 'North campus bicycle & scooter bay' },
+      { name: 'Outdoor Amphitheater', description: 'Central lawn, stage steps' },
+      { name: 'Indoor Badminton Court', description: 'First floor, sports complex' }
     ];
 
     for (const loc of locations) {

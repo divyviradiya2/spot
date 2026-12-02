@@ -8,9 +8,11 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  View
+  View,
+  useWindowDimensions
 } from 'react-native';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '@/hooks/useAuth';
@@ -37,6 +39,8 @@ interface AnchorRect {
 
 export default function NewReportScreen() {
   const { auth } = useAuth();
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const token = auth?.token ?? '';
 
   const [locations, setLocations] = useState<Location[] | null>(null);
@@ -212,13 +216,14 @@ export default function NewReportScreen() {
               style={[
                 styles.menuCard,
                 {
-                  top: anchor.y + anchor.height + 6,
+                  top: anchor.y,
                   left: anchor.x,
-                  width: anchor.width
+                  width: anchor.width,
+                  maxHeight: Math.min(340, Math.max(180, windowHeight - anchor.y - insets.bottom - 16))
                 }
               ]}
             >
-              <ScrollView bounces={false} style={styles.menuScroll}>
+              <ScrollView bounces={false} showsVerticalScrollIndicator>
                 {(locations ?? []).map((loc, idx) => {
                   const selected = locationId === loc.id;
                   return (
@@ -292,7 +297,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 6
   },
-  menuScroll: { maxHeight: 260 },
   menuItem: {
     paddingHorizontal: 14,
     paddingVertical: 12
