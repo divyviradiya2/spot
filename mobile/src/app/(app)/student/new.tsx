@@ -1,15 +1,13 @@
 import { ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  View,
-  useWindowDimensions
+  View
 } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,19 +38,20 @@ interface AnchorRect {
 export default function NewReportScreen() {
   const { auth } = useAuth();
   const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
   const token = auth?.token ?? '';
 
   const [locations, setLocations] = useState<Location[] | null>(null);
   const [locationId, setLocationId] = useState<string | null>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [anchor, setAnchor] = useState<AnchorRect | null>(null);
+  const [containerHeight, setContainerHeight] = useState(600);
   const [description, setDescription] = useState('');
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
+  const containerRef = useRef<ComponentRef<typeof View>>(null);
   const triggerRef = useRef<ComponentRef<typeof View>>(null);
 
   const loadLocations = useCallback(() => {
@@ -73,10 +72,15 @@ export default function NewReportScreen() {
 
   function openDropdown() {
     if (submitting || !locations?.length) return;
-    triggerRef.current?.measureInWindow((x, y, width, height) => {
-      setAnchor({ x, y, width, height });
-      setDropdownOpen(true);
-    });
+    if (!triggerRef.current || !containerRef.current) return;
+    triggerRef.current.measureLayout(
+      containerRef.current,
+      (x, y, width, height) => {
+        setAnchor({ x, y, width, height });
+        setDropdownOpen(true);
+      },
+      () => {}
+    );
   }
 
   async function onSubmit() {
@@ -106,111 +110,109 @@ export default function NewReportScreen() {
         </Pressable>
       }
     >
-      <KeyboardAvoidingView
+      <View
+        ref={containerRef}
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        onLayout={(e) => setContainerHeight(e.nativeEvent.layout.height)}
       >
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          {loadError ? (
-            <ErrorView message={loadError} onRetry={loadLocations} />
-          ) : !locations ? (
-            <Spinner label="Loading campus locations…" />
-          ) : (
-            <>
-              <SectionHeader title="Location" />
-              {locations.length === 0 ? (
-                <GroupedSection>
-                  <GroupedRow>
-                    <Text style={styles.emptyHint}>No campus locations configured yet.</Text>
-                  </GroupedRow>
-                </GroupedSection>
-              ) : (
-                <View ref={triggerRef} collapsable={false}>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            {loadError ? (
+              <ErrorView message={loadError} onRetry={loadLocations} />
+            ) : !locations ? (
+              <Spinner label="Loading campus locations…" />
+            ) : (
+              <>
+                <SectionHeader title="Location" />
+                {locations.length === 0 ? (
                   <GroupedSection>
-                    <GroupedRow onPress={openDropdown}>
-                      <View style={styles.locRow}>
-                        <View style={{ flex: 1 }}>
-                          <Text
-                            style={[
-                              styles.triggerTitle,
-                              !selectedLocation && { color: palette.textTertiary, fontWeight: '400' }
-                            ]}
-                            numberOfLines={1}
-                            ellipsizeMode="tail"
-                          >
-                            {selectedLocation ? selectedLocation.name : 'Select a campus location'}
-                          </Text>
-                          {selectedLocation?.description ? (
-                            <Text style={styles.locDesc} numberOfLines={1} ellipsizeMode="tail">
-                              {selectedLocation.description}
-                            </Text>
-                          ) : null}
-                        </View>
-                        <Ionicons
-                          name={dropdownOpen ? 'chevron-up' : 'chevron-down'}
-                          size={18}
-                          color={palette.textSecondary}
-                        />
-                      </View>
+                    <GroupedRow>
+                      <Text style={styles.emptyHint}>No campus locations configured yet.</Text>
                     </GroupedRow>
                   </GroupedSection>
-                </View>
-              )}
+                ) : (
+                  <View ref={triggerRef} collapsable={false}>
+                    <GroupedSection>
+                      <GroupedRow onPress={openDropdown}>
+                        <View style={styles.locRow}>
+                          <View style={{ flex: 1 }}>
+                            <Text
+                              style={[
+                                styles.triggerTitle,
+                                !selectedLocation && { color: palette.textTertiary, fontWeight: '400' }
+                              ]}
+                              numberOfLines={1}
+                              ellipsizeMode="tail"
+                            >
+                              {selectedLocation ? selectedLocation.name : 'Select a campus location'}
+                            </Text>
+                            {selectedLocation?.description ? (
+                              <Text style={styles.locDesc} numberOfLines={1} ellipsizeMode="tail">
+                                {selectedLocation.description}
+                              </Text>
+                            ) : null}
+                          </View>
+                          <Ionicons
+                            name={dropdownOpen ? 'chevron-up' : 'chevron-down'}
+                            size={18}
+                            color={palette.textSecondary}
+                          />
+                        </View>
+                      </GroupedRow>
+                    </GroupedSection>
+                  </View>
+                )}
 
-              <SectionHeader title="Photo of Issue" />
-              <PhotoPicker photo={photo} onChange={setPhoto} disabled={submitting} />
+                <SectionHeader title="Photo of Issue" />
+                <PhotoPicker photo={photo} onChange={setPhoto} disabled={submitting} />
 
-              <SectionHeader
-                title="Description"
-                right={
-                  trimmedDesc.length > 0 && trimmedDesc.length < 5 ? (
-                    <Text style={styles.charHint}>At least 5 characters</Text>
-                  ) : null
-                }
-              />
-              <View style={styles.textAreaWrap}>
-                <TextInput
-                  style={styles.textArea}
-                  placeholder="Describe what needs cleaning (e.g., coffee spill near east study tables)…"
-                  placeholderTextColor={palette.textTertiary}
-                  value={description}
-                  onChangeText={setDescription}
-                  multiline
-                  numberOfLines={4}
-                  textAlignVertical="top"
-                  editable={!submitting}
+                <SectionHeader
+                  title="Description"
+                  right={
+                    trimmedDesc.length > 0 && trimmedDesc.length < 5 ? (
+                      <Text style={styles.charHint}>At least 5 characters</Text>
+                    ) : null
+                  }
                 />
-              </View>
-
-              {submitError ? (
-                <View style={styles.errorBanner}>
-                  <Ionicons name="alert-circle-outline" size={16} color={palette.danger} />
-                  <Text style={styles.errorText}>{submitError}</Text>
+                <View style={styles.textAreaWrap}>
+                  <TextInput
+                    style={styles.textArea}
+                    placeholder="Describe what needs cleaning (e.g., coffee spill near east study tables)…"
+                    placeholderTextColor={palette.textTertiary}
+                    value={description}
+                    onChangeText={setDescription}
+                    multiline
+                    numberOfLines={4}
+                    textAlignVertical="top"
+                    editable={!submitting}
+                  />
                 </View>
-              ) : null}
 
-              <View style={styles.submitWrap}>
-                <PrimaryButton
-                  label="Submit Report"
-                  onPress={onSubmit}
-                  loading={submitting}
-                  disabled={!canSubmit}
-                />
-              </View>
-            </>
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+                {submitError ? (
+                  <View style={styles.errorBanner}>
+                    <Ionicons name="alert-circle-outline" size={16} color={palette.danger} />
+                    <Text style={styles.errorText}>{submitError}</Text>
+                  </View>
+                ) : null}
 
-      <Modal
-        visible={dropdownOpen && Boolean(anchor)}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setDropdownOpen(false)}
-      >
-        <Pressable style={styles.modalBackdrop} onPress={() => setDropdownOpen(false)}>
-          {anchor ? (
+                <View style={styles.submitWrap}>
+                  <PrimaryButton
+                    label="Submit Report"
+                    onPress={onSubmit}
+                    loading={submitting}
+                    disabled={!canSubmit}
+                  />
+                </View>
+              </>
+            )}
+          </ScrollView>
+        </KeyboardAvoidingView>
+
+        {dropdownOpen && anchor ? (
+          <Pressable style={styles.overlayBackdrop} onPress={() => setDropdownOpen(false)}>
             <Pressable
               onPress={(e) => e.stopPropagation()}
               style={[
@@ -219,7 +221,7 @@ export default function NewReportScreen() {
                   top: anchor.y,
                   left: anchor.x,
                   width: anchor.width,
-                  maxHeight: Math.min(340, Math.max(180, windowHeight - anchor.y - insets.bottom - 16))
+                  maxHeight: Math.min(340, Math.max(180, containerHeight - anchor.y - insets.bottom - 16))
                 }
               ]}
             >
@@ -265,9 +267,9 @@ export default function NewReportScreen() {
                 })}
               </ScrollView>
             </Pressable>
-          ) : null}
-        </Pressable>
-      </Modal>
+          </Pressable>
+        ) : null}
+      </View>
     </Screen>
   );
 }
@@ -280,9 +282,10 @@ const styles = StyleSheet.create({
   locName: { fontSize: 15, fontWeight: '600', color: palette.text },
   locDesc: { fontSize: 12.5, color: palette.textSecondary, marginTop: 2 },
   emptyHint: { fontSize: 14, color: palette.textSecondary },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.12)'
+  overlayBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.12)',
+    zIndex: 50
   },
   menuCard: {
     position: 'absolute',
@@ -295,7 +298,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.12,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 6
+    elevation: 8
   },
   menuItem: {
     paddingHorizontal: 14,
