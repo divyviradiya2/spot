@@ -109,6 +109,7 @@ export default function NewReportScreen() {
     >
       <Screen
         title="New Report"
+        edges={['top', 'left', 'right']}
         left={
           <Pressable onPress={() => router.back()} hitSlop={10} style={styles.backBtn}>
             <Ionicons name="chevron-back" size={22} color={palette.accent} />
@@ -119,7 +120,13 @@ export default function NewReportScreen() {
           style={{ flex: 1 }}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            contentContainerStyle={[
+              styles.content,
+              { paddingBottom: 96 + insets.bottom }
+            ]}
+            keyboardShouldPersistTaps="handled"
+          >
             {loadError ? (
               <ErrorView message={loadError} onRetry={loadLocations} />
             ) : !locations ? (
@@ -197,19 +204,26 @@ export default function NewReportScreen() {
                     <Text style={styles.errorText}>{submitError}</Text>
                   </View>
                 ) : null}
-
-                <View style={styles.submitWrap}>
-                  <PrimaryButton
-                    label="Submit Report"
-                    onPress={onSubmit}
-                    loading={submitting}
-                    disabled={!canSubmit}
-                  />
-                </View>
               </>
             )}
           </ScrollView>
         </KeyboardAvoidingView>
+
+        {!loadError && locations ? (
+          <View
+            pointerEvents="box-none"
+            style={[styles.floatingBarWrap, { bottom: Math.max(insets.bottom, 12) + 8 }]}
+          >
+            <View style={styles.floatingShadow}>
+              <PrimaryButton
+                label="Submit Report"
+                onPress={onSubmit}
+                loading={submitting}
+                disabled={!canSubmit}
+              />
+            </View>
+          </View>
+        ) : null}
       </Screen>
 
       {dropdownOpen && anchor ? (
@@ -335,5 +349,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4
   },
   errorText: { flex: 1, fontSize: 13, color: palette.danger, lineHeight: 18 },
-  submitWrap: { marginTop: 20 }
+  floatingBarWrap: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    zIndex: 10
+  },
+  floatingShadow: {
+    borderRadius: 12,
+    shadowColor: '#000000',
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4
+  }
 });

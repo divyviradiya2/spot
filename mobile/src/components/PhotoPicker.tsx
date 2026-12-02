@@ -7,6 +7,7 @@ import { palette } from '@/components/ui';
 export interface PickedPhoto {
   uri: string;
   mimeType: string;
+  aspectRatio?: number;
 }
 
 export function PhotoPicker({
@@ -18,19 +19,13 @@ export function PhotoPicker({
   onChange: (photo: PickedPhoto | null) => void;
   disabled?: boolean;
 }) {
-  async function pick(source: 'camera' | 'library') {
+  async function takePhoto() {
     try {
-      const permission =
-        source === 'camera'
-          ? await ImagePicker.requestCameraPermissionsAsync()
-          : await ImagePicker.requestMediaLibraryPermissionsAsync();
-
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
       if (!permission.granted) {
         Alert.alert(
-          source === 'camera' ? 'Camera Permission Required' : 'Photo Library Permission Required',
-          source === 'camera'
-            ? 'Allow camera access in Settings so you can take a photo.'
-            : 'Allow photo library access in Settings so you can select an image.',
+          'Camera Permission Required',
+          'Allow camera access in Settings so you can take a photo.',
           [
             { text: 'Cancel', style: 'cancel' },
             { text: 'Open Settings', onPress: () => Linking.openSettings() }
@@ -39,55 +34,43 @@ export function PhotoPicker({
         return;
       }
 
-      const options: ImagePicker.ImagePickerOptions = {
+      const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ['images'],
         quality: 0.7,
         exif: false
-      };
-
-      const result =
-        source === 'camera'
-          ? await ImagePicker.launchCameraAsync(options)
-          : await ImagePicker.launchImageLibraryAsync(options);
+      });
 
       if (!result.canceled && result.assets[0]) {
         const asset = result.assets[0];
+        const aspectRatio =
+          asset.width && asset.height ? asset.width / asset.height : undefined;
         onChange({
           uri: asset.uri,
-          mimeType: asset.mimeType ?? 'image/jpeg'
+          mimeType: asset.mimeType ?? 'image/jpeg',
+          aspectRatio
         });
       }
     } catch {
-      Alert.alert(
-        source === 'camera' ? 'Camera Unavailable' : 'Gallery Unavailable',
-        source === 'camera'
-          ? 'Could not open the camera on this device. Try choosing a photo from your library.'
-          : 'Could not open your photo library.'
-      );
+      Alert.alert('Camera Unavailable', 'Could not open the camera on this device.');
     }
   }
 
   if (photo) {
     return (
       <View style={styles.previewContainer}>
-        <Image source={{ uri: photo.uri }} style={styles.previewImage} resizeMode="cover" />
+        <Image
+          source={{ uri: photo.uri }}
+          style={[styles.previewImage, { aspectRatio: photo.aspectRatio ?? 4 / 3 }]}
+          resizeMode="contain"
+        />
         <View style={styles.previewActions}>
           <Pressable
             disabled={disabled}
-            onPress={() => pick('camera')}
+            onPress={takePhoto}
             style={({ pressed }) => [styles.previewActionBtn, pressed && { opacity: 0.7 }]}
           >
             <Ionicons name="camera-outline" size={16} color={palette.accent} />
             <Text style={styles.previewActionText}>Retake</Text>
-          </Pressable>
-          <View style={styles.previewDivider} />
-          <Pressable
-            disabled={disabled}
-            onPress={() => pick('library')}
-            style={({ pressed }) => [styles.previewActionBtn, pressed && { opacity: 0.7 }]}
-          >
-            <Ionicons name="images-outline" size={16} color={palette.accent} />
-            <Text style={styles.previewActionText}>Library</Text>
           </Pressable>
           <View style={styles.previewDivider} />
           <Pressable
@@ -104,43 +87,30 @@ export function PhotoPicker({
   }
 
   return (
-    <View style={styles.pickerRow}>
-      <Pressable
-        disabled={disabled}
-        onPress={() => pick('camera')}
-        style={({ pressed }) => [styles.pickerTile, pressed && { backgroundColor: palette.surfaceSubtle }]}
-      >
-        <Ionicons name="camera-outline" size={22} color={palette.accent} />
-        <Text style={styles.pickerTitle}>Take Photo</Text>
-        <Text style={styles.pickerHint}>Use camera</Text>
-      </Pressable>
-      <Pressable
-        disabled={disabled}
-        onPress={() => pick('library')}
-        style={({ pressed }) => [styles.pickerTile, pressed && { backgroundColor: palette.surfaceSubtle }]}
-      >
-        <Ionicons name="images-outline" size={22} color={palette.accent} />
-        <Text style={styles.pickerTitle}>Photo Library</Text>
-        <Text style={styles.pickerHint}>Choose existing</Text>
-      </Pressable>
-    </View>
+    <Pressable
+      disabled={disabled}
+      onPress={takePhoto}
+      style={({ pressed }) => [styles.pickerTile, pressed && { backgroundColor: palette.surfaceSubtle }]}
+    >
+      <Ionicons name="camera-outline" size={24} color={palette.accent} />
+      <Text style={styles.pickerTitle}>Take Photo</Text>
+      <Text style={styles.pickerHint}>Capture photo with camera</Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  pickerRow: { flexDirection: 'row', gap: 10 },
   pickerTile: {
-    flex: 1,
     backgroundColor: palette.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: palette.borderStrong,
     borderRadius: 12,
-    paddingVertical: 18,
-    paddingHorizontal: 12,
+    paddingVertical: 20,
+    paddingHorizontal: 16,
     alignItems: 'center',
     gap: 4
   },
-  pickerTitle: { fontSize: 14, fontWeight: '600', color: palette.text, marginTop: 2 },
+  pickerTitle: { fontSize: 15, fontWeight: '600', color: palette.text, marginTop: 2 },
   pickerHint: { fontSize: 12, color: palette.textSecondary },
   previewContainer: {
     backgroundColor: palette.surface,
@@ -151,8 +121,7 @@ const styles = StyleSheet.create({
   },
   previewImage: {
     width: '100%',
-    height: 220,
-    backgroundColor: palette.border
+    backgroundColor: palette.surfaceSubtle
   },
   previewActions: {
     flexDirection: 'row',
@@ -165,7 +134,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 6,
     paddingVertical: 12
   },
   previewActionText: { fontSize: 13, fontWeight: '600', color: palette.accent },

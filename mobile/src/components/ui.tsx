@@ -607,7 +607,6 @@ export function Spinner({ label }: { label?: string }) {
 
 export function ZoomableImage({
   uri,
-  height = 210,
   caption
 }: {
   uri?: string | null;
@@ -615,6 +614,7 @@ export function ZoomableImage({
   caption?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [aspectRatio, setAspectRatio] = useState<number>(4 / 3);
   const resolved = resolveImageUrl(uri);
   if (!resolved) return null;
 
@@ -622,7 +622,17 @@ export function ZoomableImage({
     <>
       <Pressable onPress={() => setOpen(true)} style={({ pressed }) => [pressed && { opacity: 0.92 }]}>
         <View style={styles.imageFrame}>
-          <Image source={{ uri: resolved }} style={[styles.image, { height }]} resizeMode="cover" />
+          <Image
+            source={{ uri: resolved }}
+            style={[styles.image, { aspectRatio }]}
+            resizeMode="contain"
+            onLoad={(e) => {
+              const src = e.nativeEvent?.source;
+              if (src?.width && src?.height) {
+                setAspectRatio(src.width / src.height);
+              }
+            }}
+          />
           <View style={styles.zoomHint}>
             <Ionicons name="expand-outline" size={14} color="#FFFFFF" />
           </View>
