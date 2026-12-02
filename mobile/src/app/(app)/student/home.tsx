@@ -27,12 +27,13 @@ import {
   StatusFilterBar,
   StatusIndicator,
   formatRelativeTime,
+  getDisplayStatus,
   getLatestMilestoneTimestamp,
   palette,
   useHeaderInset
 } from '@/components/ui';
 
-type FilterValue = 'all' | ReportStatus;
+type FilterValue = 'all' | ReportStatus | 'work_rejected';
 
 const STUDENT_FILTERS: { value: FilterValue; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -40,9 +41,10 @@ const STUDENT_FILTERS: { value: FilterValue; label: string }[] = [
   { value: 'approved', label: 'Approved' },
   { value: 'assigned', label: 'Assigned' },
   { value: 'in_progress', label: 'Cleaning Started' },
+  { value: 'work_rejected', label: 'Work Rejected' },
   { value: 'work_submitted', label: 'Cleaning Completed' },
   { value: 'completed', label: 'Verified' },
-  { value: 'rejected', label: 'Rejected' }
+  { value: 'rejected', label: 'Report Rejected' }
 ];
 
 export default function StudentHome() {
@@ -82,7 +84,8 @@ export default function StudentHome() {
     if (!reports) return {};
     const map: Partial<Record<FilterValue, number>> = { all: reports.length };
     for (const r of reports) {
-      map[r.status] = (map[r.status] ?? 0) + 1;
+      const key = getDisplayStatus(r.status, r.latest_submission_status) as FilterValue;
+      map[key] = (map[key] ?? 0) + 1;
     }
     return map;
   }, [reports]);
@@ -90,7 +93,7 @@ export default function StudentHome() {
   const filteredReports = useMemo(() => {
     if (!reports) return [];
     if (filter === 'all') return reports;
-    return reports.filter((r) => r.status === filter);
+    return reports.filter((r) => getDisplayStatus(r.status, r.latest_submission_status) === filter);
   }, [reports, filter]);
 
   return (
@@ -168,10 +171,14 @@ export default function StudentHome() {
                       <View style={{ marginTop: 4 }}>
                         <StatusIndicator
                           status={r.status}
+                          latestSubmissionStatus={r.latest_submission_status}
                           compact
                           timestamp={milestoneTs}
                         />
-                        <LifecycleProgressBar status={r.status} />
+                        <LifecycleProgressBar
+                          status={r.status}
+                          latestSubmissionStatus={r.latest_submission_status}
+                        />
                       </View>
                     </View>
                   </View>

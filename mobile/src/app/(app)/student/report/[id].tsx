@@ -18,7 +18,6 @@ import {
   Spinner,
   StatusIndicator,
   ZoomableImage,
-  formatTimestamp,
   getLatestMilestoneTimestamp,
   palette,
   useHeaderInset
@@ -85,7 +84,6 @@ export default function StudentReportDetail() {
             { paddingTop: headerInset, paddingBottom: 48 + insets.bottom }
           ]}
         >
-          {/* Overview Card with Reported Photo beside Location & Status */}
           <GroupedSection>
             <GroupedRow>
               <View style={styles.overviewRow}>
@@ -104,10 +102,14 @@ export default function StudentReportDetail() {
                   <View style={styles.statusBlock}>
                     <StatusIndicator
                       status={data.status}
+                      latestSubmissionStatus={data.latest_submission_status}
                       compact
                       timestamp={getLatestMilestoneTimestamp(data.status, data)}
                     />
-                    <LifecycleProgressBar status={data.status} />
+                    <LifecycleProgressBar
+                      status={data.status}
+                      latestSubmissionStatus={data.latest_submission_status}
+                    />
                   </View>
                 </View>
               </View>
@@ -130,7 +132,6 @@ export default function StudentReportDetail() {
             ) : null}
           </GroupedSection>
 
-          {/* Verified Cleaning Result (shown after contractor verification) */}
           {hasVerifiedResult ? (
             <>
               <SectionHeader title="Verified Cleaning Result" />
@@ -150,31 +151,8 @@ export default function StudentReportDetail() {
             </>
           ) : null}
 
-          {/* 6-Stage Timeline */}
           <SectionHeader title="Progress Timeline" />
-          <LifecycleTimeline status={data.status} timeline={data} workerName={data.worker_name} />
-
-          {/* Review Notes */}
-          {data.reviews && data.reviews.length > 0 ? (
-            <>
-              <SectionHeader title="Review Notes" />
-              <GroupedSection>
-                {data.reviews.map((rev) => (
-                  <GroupedRow key={rev.id}>
-                    <View style={{ gap: 3 }}>
-                      <View style={styles.kvRow}>
-                        <Text style={styles.reviewTitle}>
-                          {rev.review_type === 'report' ? 'Report' : 'Cleaning'} {rev.decision}
-                        </Text>
-                        <Text style={styles.timeText}>{formatTimestamp(rev.created_at)}</Text>
-                      </View>
-                      {rev.remarks ? <Text style={styles.reviewRemarks}>{rev.remarks}</Text> : null}
-                    </View>
-                  </GroupedRow>
-                ))}
-              </GroupedSection>
-            </>
-          ) : null}
+          <LifecycleTimeline status={data.status} timeline={data} />
         </ScrollView>
       )}
     </Screen>
@@ -193,8 +171,5 @@ const styles = StyleSheet.create({
   bodyText: { fontSize: 15, color: palette.text, lineHeight: 21 },
   kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   kvValue: { fontSize: 14, fontWeight: '500', color: palette.text },
-  resultTitle: { fontSize: 15, fontWeight: '600', color: palette.success },
-  timeText: { fontSize: 12, color: palette.textTertiary },
-  reviewTitle: { fontSize: 14, fontWeight: '600', color: palette.text, textTransform: 'capitalize' },
-  reviewRemarks: { fontSize: 13, color: palette.text, lineHeight: 18 }
+  resultTitle: { fontSize: 15, fontWeight: '600', color: palette.success }
 });

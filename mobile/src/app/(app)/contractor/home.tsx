@@ -26,12 +26,13 @@ import {
   StatusFilterBar,
   StatusIndicator,
   formatRelativeTime,
+  getDisplayStatus,
   getLatestMilestoneTimestamp,
   palette,
   useHeaderInset
 } from '@/components/ui';
 
-type FilterValue = 'all' | ReportStatus;
+type FilterValue = 'all' | ReportStatus | 'work_rejected';
 
 const CONTRACTOR_FILTERS: { value: FilterValue; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -39,9 +40,10 @@ const CONTRACTOR_FILTERS: { value: FilterValue; label: string }[] = [
   { value: 'approved', label: 'Approved' },
   { value: 'assigned', label: 'Assigned' },
   { value: 'in_progress', label: 'Cleaning Started' },
+  { value: 'work_rejected', label: 'Work Rejected' },
   { value: 'work_submitted', label: 'Cleaning Completed' },
   { value: 'completed', label: 'Verified' },
-  { value: 'rejected', label: 'Rejected' }
+  { value: 'rejected', label: 'Report Rejected' }
 ];
 
 export default function ContractorHome() {
@@ -81,7 +83,8 @@ export default function ContractorHome() {
     if (!tasks) return {};
     const map: Partial<Record<FilterValue, number>> = { all: tasks.length };
     for (const t of tasks) {
-      map[t.status] = (map[t.status] ?? 0) + 1;
+      const key = getDisplayStatus(t.status, t.latest_submission_status) as FilterValue;
+      map[key] = (map[key] ?? 0) + 1;
     }
     return map;
   }, [tasks]);
@@ -89,7 +92,7 @@ export default function ContractorHome() {
   const filteredTasks = useMemo(() => {
     if (!tasks) return [];
     if (filter === 'all') return tasks;
-    return tasks.filter((t) => t.status === filter);
+    return tasks.filter((t) => getDisplayStatus(t.status, t.latest_submission_status) === filter);
   }, [tasks, filter]);
 
   return (
@@ -146,9 +149,6 @@ export default function ContractorHome() {
                 t.pending_submission?.image_url ?? t.completed_image ?? t.image_url
               );
               const milestoneTs = getLatestMilestoneTimestamp(t.status, t);
-              const subtitleParts: string[] = [];
-              if (t.student_name) subtitleParts.push(t.student_name);
-              if (t.worker_name) subtitleParts.push(`Worker: ${t.worker_name}`);
 
               return (
                 <GroupedRow
@@ -177,14 +177,22 @@ export default function ContractorHome() {
                       <Text style={styles.desc} numberOfLines={1}>
                         {t.description}
                       </Text>
-                      {subtitleParts.length > 0 ? (
+                      {t.worker_name ? (
                         <Text style={styles.meta} numberOfLines={1}>
-                          {subtitleParts.join(' · ')}
+                          Worker: {t.worker_name}
                         </Text>
                       ) : null}
                       <View style={{ marginTop: 4 }}>
-                        <StatusIndicator status={t.status} compact timestamp={milestoneTs} />
-                        <LifecycleProgressBar status={t.status} />
+                        <StatusIndicator
+                          status={t.status}
+                          latestSubmissionStatus={t.latest_submission_status}
+                          compact
+                          timestamp={milestoneTs}
+                        />
+                        <LifecycleProgressBar
+                          status={t.status}
+                          latestSubmissionStatus={t.latest_submission_status}
+                        />
                       </View>
                     </View>
                   </View>

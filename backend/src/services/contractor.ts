@@ -18,11 +18,9 @@ export async function listIncomingReports() {
   return query<Row>(
     `SELECT r.id, r.status, r.description, r.image_url, r.created_at,
             l.name AS location_name, l.description AS location_description,
-            u.name AS student_name,
             ${TIMELINE_COLUMNS}
      FROM reports r
      JOIN locations l ON l.id = r.location_id
-     JOIN users u ON u.id = r.student_id
      ${TIMELINE_JOINS}
      WHERE r.status = 'pending'
      ORDER BY r.created_at ASC`
@@ -105,7 +103,6 @@ export async function listAvailableWorkers() {
 export async function getContractorTask(contractorId: string, reportId: string) {
   const report = await queryOne<Row>(
     `SELECT r.*, l.name AS location_name, l.description AS location_description,
-            u.name AS student_name,
             w.name AS worker_name,
             pws.id AS latest_submission_id,
             pws.image_url AS latest_submission_image,
@@ -117,7 +114,6 @@ export async function getContractorTask(contractorId: string, reportId: string) 
             ${TIMELINE_COMPUTED_COLUMNS}
      FROM reports r
      JOIN locations l ON l.id = r.location_id
-     JOIN users u ON u.id = r.student_id
      LEFT JOIN users w ON w.id = r.assigned_worker_id
      LEFT JOIN LATERAL (
        SELECT id, image_url, description, submitted_at
@@ -184,7 +180,7 @@ export async function listContractorTasks(contractorId: string, status?: string)
   return query<Row>(
     `SELECT r.id, r.status, r.description, r.image_url, r.created_at, r.updated_at,
             l.name AS location_name, l.description AS location_description,
-            u.name AS student_name, w.name AS worker_name,
+            w.name AS worker_name,
             CASE WHEN ws.id IS NOT NULL THEN json_build_object(
               'id', ws.id,
               'image_url', ws.image_url,
@@ -197,7 +193,6 @@ export async function listContractorTasks(contractorId: string, status?: string)
             ${TIMELINE_COLUMNS}
      FROM reports r
      JOIN locations l ON l.id = r.location_id
-     JOIN users u ON u.id = r.student_id
      LEFT JOIN users w ON w.id = r.assigned_worker_id
      LEFT JOIN LATERAL (
        SELECT id, image_url, description, status, submitted_at, approved_at

@@ -56,27 +56,42 @@ export function EdgeFades({
 }) {
   const insets = useSafeAreaInsets();
   const isWhite = backgroundColor.toLowerCase() === '#ffffff';
-  const midColor = isWhite ? 'rgba(255, 255, 255, 0.85)' : 'rgba(242, 242, 247, 0.85)';
-  const clearColor = isWhite ? 'rgba(255, 255, 255, 0)' : 'rgba(242, 242, 247, 0)';
+  const rgb = isWhite ? '255, 255, 255' : '242, 242, 247';
 
   return (
     <>
       <LinearGradient
         pointerEvents="none"
-        colors={[backgroundColor, midColor, clearColor]}
-        locations={[0, 0.55, 1]}
+        colors={[
+          `rgba(${rgb}, 1)`,
+          `rgba(${rgb}, 0.96)`,
+          `rgba(${rgb}, 0.84)`,
+          `rgba(${rgb}, 0.56)`,
+          `rgba(${rgb}, 0.24)`,
+          `rgba(${rgb}, 0.06)`,
+          `rgba(${rgb}, 0)`
+        ]}
+        locations={[0, 0.36, 0.54, 0.7, 0.84, 0.94, 1]}
         style={[
           styles.topFade,
-          { height: topHeight ?? insets.top + 76 }
+          { height: topHeight ?? insets.top + 92 }
         ]}
       />
       <LinearGradient
         pointerEvents="none"
-        colors={[clearColor, midColor, backgroundColor]}
-        locations={[0, 0.45, 1]}
+        colors={[
+          `rgba(${rgb}, 0)`,
+          `rgba(${rgb}, 0.06)`,
+          `rgba(${rgb}, 0.24)`,
+          `rgba(${rgb}, 0.56)`,
+          `rgba(${rgb}, 0.84)`,
+          `rgba(${rgb}, 0.96)`,
+          `rgba(${rgb}, 1)`
+        ]}
+        locations={[0, 0.08, 0.2, 0.36, 0.54, 0.76, 1]}
         style={[
           styles.bottomFade,
-          { height: bottomHeight ?? Math.max(insets.bottom, 16) + 56 }
+          { height: bottomHeight ?? Math.max(insets.bottom, 16) + 68 }
         ]}
       />
     </>
@@ -109,7 +124,7 @@ export function Screen({
 
       <EdgeFades
         backgroundColor={bg}
-        topHeight={hasHeader ? insets.top + 78 : insets.top + 36}
+        topHeight={hasHeader ? insets.top + 92 : insets.top + 42}
       />
 
       {hasHeader ? (
@@ -141,14 +156,25 @@ export function Screen({
   );
 }
 
+export function getDisplayStatus(
+  status: string,
+  latestSubmissionStatus?: string | null
+): string {
+  if (status === 'in_progress' && latestSubmissionStatus === 'rejected') {
+    return 'work_rejected';
+  }
+  return status;
+}
+
 const STATUS_META: Record<string, { label: string; color: string; step: number }> = {
   pending: { label: 'Reported · Pending Approval', color: palette.warn, step: 1 },
   approved: { label: 'Approved · Awaiting Assignment', color: palette.accent, step: 2 },
   assigned: { label: 'Worker Assigned', color: palette.accent, step: 3 },
   in_progress: { label: 'Cleaning Started', color: palette.warn, step: 4 },
+  work_rejected: { label: 'Work Rejected · Resubmit Needed', color: palette.danger, step: 5 },
   work_submitted: { label: 'Cleaning Completed · Unverified', color: palette.accent, step: 5 },
   completed: { label: 'Verified', color: palette.success, step: 6 },
-  rejected: { label: 'Rejected', color: palette.danger, step: 2 }
+  rejected: { label: 'Report Rejected', color: palette.danger, step: 2 }
 };
 
 const COMPACT_STATUS_LABEL: Record<string, string> = {
@@ -156,9 +182,10 @@ const COMPACT_STATUS_LABEL: Record<string, string> = {
   approved: 'Approved',
   assigned: 'Worker Assigned',
   in_progress: 'Cleaning Started',
+  work_rejected: 'Work Rejected',
   work_submitted: 'Cleaning Completed',
   completed: 'Verified',
-  rejected: 'Rejected'
+  rejected: 'Report Rejected'
 };
 
 /** Picks the most recent milestone timestamp matching the report's current state. */
@@ -167,11 +194,14 @@ export function getLatestMilestoneTimestamp(
   t?: LifecycleTimestamps & { created_at?: string | null; updated_at?: string | null }
 ): string | null {
   if (!t) return null;
-  switch (status) {
+  const effective = getDisplayStatus(status, t.latest_submission_status);
+  switch (effective) {
     case 'completed':
       return t.verified_at ?? t.cleaning_completed_at ?? t.updated_at ?? t.reported_at ?? null;
     case 'work_submitted':
       return t.cleaning_completed_at ?? t.updated_at ?? t.started_at ?? null;
+    case 'work_rejected':
+      return t.work_rejected_at ?? t.updated_at ?? t.started_at ?? null;
     case 'in_progress':
       return t.started_at ?? t.updated_at ?? t.assigned_at ?? null;
     case 'assigned':
@@ -188,19 +218,22 @@ export function getLatestMilestoneTimestamp(
 
 export function StatusIndicator({
   status,
+  latestSubmissionStatus,
   compact,
   timestamp
 }: {
   status: string;
+  latestSubmissionStatus?: string | null;
   compact?: boolean;
   timestamp?: string | null;
 }) {
-  const meta = STATUS_META[status] ?? {
-    label: status.replace(/_/g, ' '),
+  const effective = getDisplayStatus(status, latestSubmissionStatus);
+  const meta = STATUS_META[effective] ?? {
+    label: effective.replace(/_/g, ' '),
     color: palette.textSecondary,
     step: 0
   };
-  const label = compact ? (COMPACT_STATUS_LABEL[status] ?? meta.label) : meta.label;
+  const label = compact ? (COMPACT_STATUS_LABEL[effective] ?? meta.label) : meta.label;
   const rel = timestamp ? formatRelativeTime(timestamp) : '';
 
   return (
@@ -216,30 +249,35 @@ export function StatusIndicator({
 
 /**
  * Silent 6-segment hairline progress indicator for list cards.
- * Communicates exact stage progression (Reported -> Approved -> Assigned -> Started -> Completed -> Verified)
- * without pill badges or visual clutter.
+ * Communicates exact stage progression without pill badges or visual clutter.
  */
-export function LifecycleProgressBar({ status }: { status: ReportStatus | string }) {
-  const meta = STATUS_META[status] ?? { step: 1, color: palette.accent };
-  const isRejected = status === 'rejected';
-  const activeColor =
-    status === 'completed'
-      ? palette.success
-      : isRejected
-      ? palette.danger
-      : palette.accent;
+export function LifecycleProgressBar({
+  status,
+  latestSubmissionStatus
+}: {
+  status: ReportStatus | string;
+  latestSubmissionStatus?: string | null;
+}) {
+  const effective = getDisplayStatus(status, latestSubmissionStatus);
+  const meta = STATUS_META[effective] ?? { step: 1, color: palette.accent };
+  const isReportRejected = effective === 'rejected';
+  const isWorkRejected = effective === 'work_rejected';
 
   return (
     <View style={styles.progressTrack} accessibilityLabel={`Stage ${meta.step} of 6`}>
       {[1, 2, 3, 4, 5, 6].map((idx) => {
         const filled = idx <= meta.step;
+        let color = palette.border;
+        if (filled) {
+          if (effective === 'completed') color = palette.success;
+          else if (isReportRejected && idx === 2) color = palette.danger;
+          else if (isWorkRejected && idx === 5) color = palette.danger;
+          else color = palette.accent;
+        }
         return (
           <View
             key={idx}
-            style={[
-              styles.progressSegment,
-              filled ? { backgroundColor: activeColor } : { backgroundColor: palette.border }
-            ]}
+            style={[styles.progressSegment, { backgroundColor: color }]}
           />
         );
       })}
@@ -255,54 +293,58 @@ interface TimelineStep {
   state: 'done' | 'active' | 'pending' | 'rejected';
 }
 
-/** Vertical Apple-style 6-stage lifecycle timeline with exact timestamps. */
+/** Vertical Apple-style lifecycle timeline with exact timestamps (no worker name). */
 export function LifecycleTimeline({
   status,
-  timeline,
-  workerName
+  timeline
 }: {
   status: ReportStatus | string;
   timeline: LifecycleTimestamps & { created_at?: string | null };
-  workerName?: string | null;
 }) {
   const reportedAt = timeline.reported_at ?? timeline.created_at ?? null;
+  const effective = getDisplayStatus(status, timeline.latest_submission_status);
 
   let steps: TimelineStep[];
-  if (status === 'rejected') {
+  if (effective === 'rejected') {
     steps = [
       { key: 'reported', label: 'Reported', timestamp: reportedAt, state: 'done' },
       {
         key: 'rejected',
-        label: 'Rejected',
+        label: 'Report Rejected',
+        detail: timeline.report_rejection_remarks ?? null,
         timestamp: timeline.rejected_at ?? null,
         state: 'rejected'
       }
     ];
+  } else if (effective === 'work_rejected') {
+    steps = [
+      { key: 'reported', label: 'Reported', timestamp: reportedAt, state: 'done' },
+      { key: 'approved', label: 'Approved', timestamp: timeline.approved_at, state: 'done' },
+      { key: 'assigned', label: 'Worker Assigned', timestamp: timeline.assigned_at, state: 'done' },
+      { key: 'started', label: 'Cleaning Started', timestamp: timeline.started_at, state: 'done' },
+      {
+        key: 'work_rejected',
+        label: 'Work Rejected',
+        detail: timeline.work_rejection_remarks ?? null,
+        timestamp: timeline.work_rejected_at ?? null,
+        state: 'rejected'
+      },
+      { key: 'resubmit', label: 'Resubmit Cleaning', timestamp: null, state: 'active' },
+      { key: 'verified', label: 'Verified', timestamp: null, state: 'pending' }
+    ];
   } else {
-    const stepIdx = STATUS_META[status]?.step ?? 1;
+    const stepIdx = STATUS_META[effective]?.step ?? 1;
     const raw: {
       key: string;
       order: number;
       label: string;
-      detail?: string | null;
       timestamp?: string | null;
     }[] = [
       { key: 'reported', order: 1, label: 'Reported', timestamp: reportedAt },
       { key: 'approved', order: 2, label: 'Approved', timestamp: timeline.approved_at },
-      {
-        key: 'assigned',
-        order: 3,
-        label: 'Worker Assigned',
-        detail: workerName ?? null,
-        timestamp: timeline.assigned_at
-      },
+      { key: 'assigned', order: 3, label: 'Worker Assigned', timestamp: timeline.assigned_at },
       { key: 'started', order: 4, label: 'Cleaning Started', timestamp: timeline.started_at },
-      {
-        key: 'completed',
-        order: 5,
-        label: 'Cleaning Completed',
-        timestamp: timeline.cleaning_completed_at
-      },
+      { key: 'completed', order: 5, label: 'Cleaning Completed', timestamp: timeline.cleaning_completed_at },
       { key: 'verified', order: 6, label: 'Verified', timestamp: timeline.verified_at }
     ];
 
@@ -316,7 +358,6 @@ export function LifecycleTimeline({
       return {
         key: item.key,
         label: item.label,
-        detail: item.detail,
         timestamp: item.timestamp,
         state
       };

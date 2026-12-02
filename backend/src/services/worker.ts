@@ -169,6 +169,9 @@ export async function getWorkStatus(workerId: string, reportId: string) {
     cleaning_completed_at: report.cleaning_completed_at,
     verified_at: report.verified_at,
     rejected_at: report.rejected_at,
+    latest_submission_status: report.latest_submission_status,
+    work_rejected_at: report.work_rejected_at,
+    work_rejection_remarks: report.work_rejection_remarks,
     submission,
     rejection_remarks: rejectionRemarks
   };

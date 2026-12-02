@@ -35,6 +35,10 @@ export interface LifecycleTimestamps {
   cleaning_completed_at?: string | null;
   verified_at?: string | null;
   rejected_at?: string | null;
+  report_rejection_remarks?: string | null;
+  latest_submission_status?: 'pending' | 'approved' | 'rejected' | null;
+  work_rejected_at?: string | null;
+  work_rejection_remarks?: string | null;
 }
 
 export interface Review {
@@ -63,7 +67,6 @@ export interface Report extends LifecycleTimestamps {
   image_url: string;
   location_name?: string;
   location_description?: string | null;
-  student_name?: string;
   worker_name?: string | null;
   last_image_url?: string | null;
   last_submission_status?: string | null;
@@ -91,7 +94,6 @@ export interface Task extends LifecycleTimestamps {
   description: string;
   location_name?: string;
   location_description?: string | null;
-  student_name?: string;
   worker_name?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -119,7 +121,6 @@ export interface WorkerTask extends LifecycleTimestamps {
   latest_submission_id?: string | null;
   latest_submission_image?: string | null;
   latest_submission_description?: string | null;
-  latest_submission_status?: string | null;
   latest_submission_at?: string | null;
   latest_rejection_remarks?: string | null;
 }

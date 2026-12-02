@@ -26,17 +26,22 @@ import {
   StatusFilterBar,
   StatusIndicator,
   formatRelativeTime,
+  getDisplayStatus,
   getLatestMilestoneTimestamp,
   palette,
   useHeaderInset
 } from '@/components/ui';
 
-type FilterValue = 'all' | Extract<ReportStatus, 'assigned' | 'in_progress' | 'work_submitted' | 'completed'>;
+type FilterValue =
+  | 'all'
+  | Extract<ReportStatus, 'assigned' | 'in_progress' | 'work_submitted' | 'completed'>
+  | 'work_rejected';
 
 const WORKER_FILTERS: { value: FilterValue; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'assigned', label: 'Assigned' },
   { value: 'in_progress', label: 'Cleaning Started' },
+  { value: 'work_rejected', label: 'Work Rejected' },
   { value: 'work_submitted', label: 'Cleaning Completed' },
   { value: 'completed', label: 'Verified' }
 ];
@@ -78,7 +83,7 @@ export default function WorkerHome() {
     if (!tasks) return {};
     const map: Partial<Record<FilterValue, number>> = { all: tasks.length };
     for (const t of tasks) {
-      const k = t.status as FilterValue;
+      const k = getDisplayStatus(t.status, t.latest_submission_status) as FilterValue;
       map[k] = (map[k] ?? 0) + 1;
     }
     return map;
@@ -87,7 +92,7 @@ export default function WorkerHome() {
   const filteredTasks = useMemo(() => {
     if (!tasks) return [];
     if (filter === 'all') return tasks;
-    return tasks.filter((t) => t.status === filter);
+    return tasks.filter((t) => getDisplayStatus(t.status, t.latest_submission_status) === filter);
   }, [tasks, filter]);
 
   return (
@@ -170,8 +175,16 @@ export default function WorkerHome() {
                         </Text>
                       ) : null}
                       <View style={{ marginTop: 4 }}>
-                        <StatusIndicator status={t.status} compact timestamp={milestoneTs} />
-                        <LifecycleProgressBar status={t.status} />
+                        <StatusIndicator
+                          status={t.status}
+                          latestSubmissionStatus={t.latest_submission_status}
+                          compact
+                          timestamp={milestoneTs}
+                        />
+                        <LifecycleProgressBar
+                          status={t.status}
+                          latestSubmissionStatus={t.latest_submission_status}
+                        />
                       </View>
                     </View>
                   </View>
