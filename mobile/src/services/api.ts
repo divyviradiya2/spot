@@ -74,7 +74,7 @@ async function request<T>(
   if (options.auth) headers['Authorization'] = `Bearer ${options.auth}`;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 12000);
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 35000);
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -108,7 +108,7 @@ export const api = {
     return request<AuthState>('/auth/login', { method: 'POST', body: { email, password } });
   },
   me(auth: string): Promise<{ user: User }> {
-    return request<{ user: User }>('/auth/me', { auth, timeoutMs: 6000 });
+    return request<{ user: User }>('/auth/me', { auth, timeoutMs: 15000 });
   },
 
   // Student
@@ -205,7 +205,7 @@ export const api = {
     } as unknown as Blob);
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 25000);
+    const timer = setTimeout(() => controller.abort(), 45000);
     let res: Response;
     try {
       res = await fetch(`${API_URL}/auth/image/upload`, {
