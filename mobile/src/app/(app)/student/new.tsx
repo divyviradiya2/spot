@@ -283,7 +283,11 @@ const styles = StyleSheet.create({
   locDesc: { fontSize: 12.5, color: palette.textSecondary, marginTop: 2 },
   emptyHint: { fontSize: 14, color: palette.textSecondary },
   overlayBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     backgroundColor: 'rgba(0, 0, 0, 0.12)',
     zIndex: 50
   },
