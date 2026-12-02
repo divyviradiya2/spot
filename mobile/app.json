@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "Campus Clean",
+    "slug": "campus-clean",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "campusclean",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F2F2F7",
+    "primaryColor": "#007AFF",
+    "android": {
+      "package": "com.campus.clean",
+      "permissions": ["CAMERA", "INTERNET"],
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F2F2F7",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 76
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow Campus Clean to access your camera to photograph cleaning issues and completed work.",
+          "photosPermission": "Allow Campus Clean to access your photo library to attach cleaning photos.",
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

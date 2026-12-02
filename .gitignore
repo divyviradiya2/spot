@@ -1,0 +1,17 @@
+# Local secrets — never commit.
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+
+# Node
+node_modules/
+dist/
+*.log
+backend/uploads/
+
+# Expo / React Native
+mobile/.expo/
+mobile/android/
+mobile/ios/
