@@ -181,7 +181,7 @@ export default function StudentHome() {
         pointerEvents="box-none"
         style={[styles.floatingBarWrap, { bottom: Math.max(insets.bottom, 12) + 8 }]}
       >
-        <View style={styles.floatingBar}>
+        <View style={styles.floatingShadow}>
           <PrimaryButton
             label="New Cleaning Report"
             icon="add"
@@ -219,15 +219,11 @@ const styles = StyleSheet.create({
     right: 16,
     zIndex: 10
   },
-  floatingBar: {
-    backgroundColor: palette.surface,
-    borderRadius: 16,
-    padding: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: palette.border,
+  floatingShadow: {
+    borderRadius: 12,
     shadowColor: '#000000',
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
     elevation: 4
   }
