@@ -80,7 +80,6 @@ export function PhotoPicker({
 
           <View style={styles.sideMeta}>
             <Text style={styles.readyTitle}>Photo attached</Text>
-            <Text style={styles.readySub}>Tap photo to preview & zoom</Text>
             <View style={styles.actionRow}>
               <Pressable
                 disabled={disabled}

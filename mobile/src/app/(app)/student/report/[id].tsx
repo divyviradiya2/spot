@@ -85,20 +85,30 @@ export default function StudentReportDetail() {
             { paddingTop: headerInset, paddingBottom: 48 + insets.bottom }
           ]}
         >
-          {/* Overview Card */}
+          {/* Overview Card with Reported Photo beside Location & Status */}
           <GroupedSection>
             <GroupedRow>
-              <View style={styles.overviewTop}>
-                <Text style={styles.locationTitle}>{data.location_name ?? 'Campus Location'}</Text>
-                {data.location_description ? (
-                  <Text style={styles.locationSub}>{data.location_description}</Text>
+              <View style={styles.overviewRow}>
+                {data.image_url ? (
+                  <ZoomableImage uri={data.image_url} maxWidth={86} maxHeight={86} />
                 ) : null}
-                <View style={styles.statusBlock}>
-                  <StatusIndicator
-                    status={data.status}
-                    timestamp={getLatestMilestoneTimestamp(data.status, data)}
-                  />
-                  <LifecycleProgressBar status={data.status} />
+                <View style={styles.overviewInfo}>
+                  <Text style={styles.locationTitle} numberOfLines={2}>
+                    {data.location_name ?? 'Campus Location'}
+                  </Text>
+                  {data.location_description ? (
+                    <Text style={styles.locationSub} numberOfLines={1}>
+                      {data.location_description}
+                    </Text>
+                  ) : null}
+                  <View style={styles.statusBlock}>
+                    <StatusIndicator
+                      status={data.status}
+                      compact
+                      timestamp={getLatestMilestoneTimestamp(data.status, data)}
+                    />
+                    <LifecycleProgressBar status={data.status} />
+                  </View>
                 </View>
               </View>
             </GroupedRow>
@@ -120,39 +130,25 @@ export default function StudentReportDetail() {
             ) : null}
           </GroupedSection>
 
-          {/* Photos */}
-          <SectionHeader title={hasVerifiedResult ? 'Before & After' : 'Photo'} />
-          <GroupedSection>
-            {hasVerifiedResult ? (
-              <GroupedRow>
-                <View style={styles.beforeAfterGrid}>
-                  <View style={styles.mediaCol}>
-                    <Text style={styles.mediaLabel}>Before · Reported</Text>
-                    <ZoomableImage uri={data.image_url} maxWidth={140} maxHeight={110} />
+          {/* Verified Cleaning Result (shown after contractor verification) */}
+          {hasVerifiedResult ? (
+            <>
+              <SectionHeader title="Verified Cleaning Result" />
+              <GroupedSection>
+                <GroupedRow>
+                  <View style={styles.overviewRow}>
+                    <ZoomableImage uri={data.last_image_url} maxWidth={96} maxHeight={96} />
+                    <View style={styles.overviewInfo}>
+                      <Text style={styles.resultTitle}>Area Cleaned & Verified</Text>
+                      {data.last_submission_description ? (
+                        <Text style={styles.bodyText}>{data.last_submission_description}</Text>
+                      ) : null}
+                    </View>
                   </View>
-                  <View style={styles.mediaCol}>
-                    <Text style={styles.mediaLabel}>After · Verified</Text>
-                    <ZoomableImage uri={data.last_image_url} maxWidth={140} maxHeight={110} />
-                  </View>
-                </View>
-                {data.last_submission_description ? (
-                  <Text style={styles.completionNote}>
-                    Worker note: {data.last_submission_description}
-                  </Text>
-                ) : null}
-              </GroupedRow>
-            ) : (
-              <GroupedRow>
-                <View style={styles.singlePhotoRow}>
-                  <ZoomableImage uri={data.image_url} maxWidth={120} maxHeight={96} />
-                  <View style={styles.photoMeta}>
-                    <Text style={styles.photoTitle}>Reported Photo</Text>
-                    <Text style={styles.photoHint}>Tap thumbnail to inspect and zoom</Text>
-                  </View>
-                </View>
-              </GroupedRow>
-            )}
-          </GroupedSection>
+                </GroupedRow>
+              </GroupedSection>
+            </>
+          ) : null}
 
           {/* 6-Stage Timeline */}
           <SectionHeader title="Progress Timeline" />
@@ -172,11 +168,7 @@ export default function StudentReportDetail() {
                         </Text>
                         <Text style={styles.timeText}>{formatTimestamp(rev.created_at)}</Text>
                       </View>
-                      {rev.remarks ? (
-                        <Text style={styles.reviewRemarks}>{rev.remarks}</Text>
-                      ) : (
-                        <Text style={styles.noRemarks}>No remarks added</Text>
-                      )}
+                      {rev.remarks ? <Text style={styles.reviewRemarks}>{rev.remarks}</Text> : null}
                     </View>
                   </GroupedRow>
                 ))}
@@ -192,27 +184,17 @@ export default function StudentReportDetail() {
 const styles = StyleSheet.create({
   backBtn: { paddingRight: 4, paddingVertical: 2 },
   content: { paddingHorizontal: 16 },
-  overviewTop: { gap: 4 },
-  locationTitle: { fontSize: 18, fontWeight: '700', color: palette.text, letterSpacing: -0.3 },
+  overviewRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  overviewInfo: { flex: 1, gap: 3 },
+  locationTitle: { fontSize: 17, fontWeight: '700', color: palette.text, letterSpacing: -0.3 },
   locationSub: { fontSize: 13, color: palette.textSecondary },
-  statusBlock: { marginTop: 8, gap: 2 },
+  statusBlock: { marginTop: 6, gap: 2 },
   fieldLabel: { fontSize: 12, fontWeight: '500', color: palette.textSecondary },
   bodyText: { fontSize: 15, color: palette.text, lineHeight: 21 },
   kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   kvValue: { fontSize: 14, fontWeight: '500', color: palette.text },
-
-  singlePhotoRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  photoMeta: { flex: 1, gap: 2 },
-  photoTitle: { fontSize: 15, fontWeight: '600', color: palette.text },
-  photoHint: { fontSize: 12.5, color: palette.textSecondary },
-
-  beforeAfterGrid: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
-  mediaCol: { flex: 1, gap: 6 },
-  mediaLabel: { fontSize: 12, fontWeight: '600', color: palette.textSecondary },
-  completionNote: { fontSize: 13, color: palette.textSecondary, marginTop: 10, lineHeight: 18 },
-
+  resultTitle: { fontSize: 15, fontWeight: '600', color: palette.success },
   timeText: { fontSize: 12, color: palette.textTertiary },
   reviewTitle: { fontSize: 14, fontWeight: '600', color: palette.text, textTransform: 'capitalize' },
-  reviewRemarks: { fontSize: 13, color: palette.text, lineHeight: 18 },
-  noRemarks: { fontSize: 13, color: palette.textTertiary }
+  reviewRemarks: { fontSize: 13, color: palette.text, lineHeight: 18 }
 });

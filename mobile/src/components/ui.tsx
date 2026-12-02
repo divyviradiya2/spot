@@ -758,7 +758,6 @@ export function ImageViewerModal({
             <Image source={{ uri }} style={styles.modalImage} resizeMode="contain" />
           </Animated.View>
         </GestureDetector>
-        <Text style={styles.modalHint}>Pinch or double-tap to zoom</Text>
       </GestureHandlerRootView>
     </Modal>
   );
