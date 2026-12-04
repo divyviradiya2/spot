@@ -39,7 +39,7 @@ function resolveAiConfig(): {
     return {
       provider: apiKey ? 'gemini' : 'none',
       apiKey,
-      model: process.env.AI_MODEL?.trim() || 'gemini-2.5-flash',
+      model: process.env.AI_MODEL?.trim() || 'gemini-3.5-flash-lite',
       baseUrl: process.env.AI_BASE_URL?.trim() || 'https://generativelanguage.googleapis.com/v1beta'
     };
   }
