@@ -1,5 +1,6 @@
 import { ComponentRef, useRef, useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -8,7 +9,8 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  View
+  View,
+  useWindowDimensions
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,28 +22,29 @@ import { AppName } from '@/constants';
 
 export default function SignInScreen() {
   const { signIn } = useAuth();
+  const { height } = useWindowDimensions();
+  const isCompact = height < 700;
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [focusedField, setFocusedField] = useState<'email' | 'password' | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const canSubmit = email.trim().length > 0 && password.length > 0 && !submitting;
 
   async function onSubmit() {
     if (!canSubmit) return;
-    setError(null);
     setSubmitting(true);
     try {
       await signIn(email.trim(), password);
     } catch (e) {
-      setError(
+      const msg =
         e instanceof ApiError
           ? e.message
-          : 'Could not sign in. Check your connection and try again.'
-      );
+          : 'Could not sign in. Check your connection and try again.';
+      Alert.alert('Sign In Failed', msg);
     } finally {
       setSubmitting(false);
     }
@@ -52,46 +55,43 @@ export default function SignInScreen() {
       <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
-          contentContainerStyle={styles.scroll}
+          contentContainerStyle={[
+            styles.scroll,
+            isCompact && { paddingVertical: 18 }
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          bounces={false}
         >
           <View style={styles.container}>
-            <View style={styles.brandBlock}>
-              <View style={styles.brandBadge}>
-                <Ionicons name="shield-checkmark-outline" size={22} color={palette.accent} />
+            <View style={[styles.brandBlock, isCompact && { marginBottom: 20 }]}>
+              <View style={styles.brandIcon}>
+                <Ionicons name="shield-checkmark" size={24} color="#FFFFFF" />
               </View>
               <Text style={styles.title}>{AppName}</Text>
               <Text style={styles.subtitle}>
-                Campus sanitation reporting & task management
+                Campus cleaning reporting & operations
               </Text>
             </View>
 
-            <View style={styles.formGroup}>
+            <View style={styles.formCard}>
               <View
                 style={[
                   styles.fieldRow,
                   focusedField === 'email' && styles.fieldRowFocused
                 ]}
               >
-                <View style={styles.fieldHeader}>
-                  <Ionicons
-                    name="mail-outline"
-                    size={13}
-                    color={focusedField === 'email' ? palette.accent : palette.textTertiary}
-                  />
-                  <Text
-                    style={[
-                      styles.fieldLabel,
-                      focusedField === 'email' && styles.fieldLabelFocused
-                    ]}
-                  >
-                    Email
-                  </Text>
-                </View>
+                <Text
+                  style={[
+                    styles.fieldLabel,
+                    focusedField === 'email' && styles.fieldLabelFocused
+                  ]}
+                >
+                  Email
+                </Text>
                 <TextInput
                   style={styles.input}
                   value={email}
@@ -119,28 +119,21 @@ export default function SignInScreen() {
                   focusedField === 'password' && styles.fieldRowFocused
                 ]}
               >
-                <View style={styles.fieldHeader}>
-                  <Ionicons
-                    name="lock-closed-outline"
-                    size={13}
-                    color={focusedField === 'password' ? palette.accent : palette.textTertiary}
-                  />
-                  <Text
-                    style={[
-                      styles.fieldLabel,
-                      focusedField === 'password' && styles.fieldLabelFocused
-                    ]}
-                  >
-                    Password
-                  </Text>
-                </View>
+                <Text
+                  style={[
+                    styles.fieldLabel,
+                    focusedField === 'password' && styles.fieldLabelFocused
+                  ]}
+                >
+                  Password
+                </Text>
                 <View style={styles.passwordWrap}>
                   <TextInput
                     ref={passwordRef}
                     style={[styles.input, { flex: 1 }]}
                     value={password}
                     onChangeText={setPassword}
-                    placeholder="Enter your password"
+                    placeholder="Enter password"
                     placeholderTextColor={palette.textTertiary}
                     secureTextEntry={!showPassword}
                     autoComplete="password"
@@ -153,26 +146,19 @@ export default function SignInScreen() {
                   />
                   <Pressable
                     onPress={() => setShowPassword((v) => !v)}
-                    hitSlop={10}
+                    hitSlop={12}
                     style={styles.eyeBtn}
                     accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
                   >
                     <Ionicons
                       name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                      size={18}
-                      color={palette.textTertiary}
+                      size={19}
+                      color={palette.textSecondary}
                     />
                   </Pressable>
                 </View>
               </View>
             </View>
-
-            {error ? (
-              <View style={styles.errorBox}>
-                <Ionicons name="alert-circle" size={16} color={palette.danger} />
-                <Text style={styles.errorText}>{error}</Text>
-              </View>
-            ) : null}
 
             <View style={styles.submitWrap}>
               <PrimaryButton
@@ -183,11 +169,9 @@ export default function SignInScreen() {
               />
             </View>
 
-            <View style={styles.roleFooter}>
-              <Text style={styles.footnote}>
-                Sign in with your Student, Contractor, or Worker credentials.
-              </Text>
-            </View>
+            <Text style={styles.footnote}>
+              Student · Contractor · Worker
+            </Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -209,33 +193,36 @@ const styles = StyleSheet.create({
     alignSelf: 'center'
   },
   brandBlock: {
-    marginBottom: 24,
-    paddingHorizontal: 2
+    alignItems: 'center',
+    marginBottom: 28
   },
-  brandBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: palette.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: palette.borderStrong,
+  brandIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: palette.accent,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16
+    marginBottom: 14,
+    shadowColor: palette.accent,
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3
   },
   title: {
-    fontSize: 28,
+    fontSize: 30,
     fontWeight: '700',
     color: palette.text,
-    letterSpacing: -0.6
+    letterSpacing: -0.7
   },
   subtitle: {
-    fontSize: 15,
+    fontSize: 14,
     color: palette.textSecondary,
     marginTop: 4,
-    lineHeight: 21
+    textAlign: 'center'
   },
-  formGroup: {
+  formCard: {
     backgroundColor: palette.surface,
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
@@ -245,15 +232,10 @@ const styles = StyleSheet.create({
   fieldRow: {
     paddingHorizontal: 16,
     paddingVertical: 12,
-    gap: 5
+    gap: 4
   },
   fieldRowFocused: {
     backgroundColor: palette.surfaceSubtle
-  },
-  fieldHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5
   },
   fieldLabel: {
     fontSize: 12,
@@ -266,14 +248,14 @@ const styles = StyleSheet.create({
   input: {
     fontSize: 16,
     color: palette.text,
-    paddingVertical: 3
+    paddingVertical: 4
   },
   passwordWrap: {
     flexDirection: 'row',
     alignItems: 'center'
   },
   eyeBtn: {
-    paddingLeft: 10,
+    paddingLeft: 12,
     paddingVertical: 4
   },
   divider: {
@@ -281,35 +263,15 @@ const styles = StyleSheet.create({
     backgroundColor: palette.border,
     marginLeft: 16
   },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: palette.dangerSoft,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#FECACA'
-  },
-  errorText: {
-    flex: 1,
-    fontSize: 13,
-    color: palette.danger,
-    lineHeight: 18
-  },
   submitWrap: {
     marginTop: 18
   },
-  roleFooter: {
-    marginTop: 20,
-    alignItems: 'center'
-  },
   footnote: {
+    marginTop: 18,
     fontSize: 12,
+    fontWeight: '500',
     color: palette.textTertiary,
     textAlign: 'center',
-    lineHeight: 17
+    letterSpacing: 0.3
   }
 });

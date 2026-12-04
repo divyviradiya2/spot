@@ -32,28 +32,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     authStore
       .getAuth()
-      .then(async (stored) => {
+      .then((stored) => {
         if (!active) return;
         if (!stored) {
           setAuth(null);
+          setReady(true);
           return;
         }
         setAuth(stored);
-        // Silently validate session in background; sign out only on explicit 401.
-        try {
-          const fresh = await api.me(stored.token);
-          if (!active) return;
-          const updated: AuthState = { token: stored.token, user: fresh.user };
-          setAuth(updated);
-          await authStore.saveAuth(updated);
-        } catch (err) {
-          if (err instanceof ApiError && err.status === 401 && active) {
-            setAuth(null);
-            await authStore.clearAuth();
+        setReady(true);
+
+        // Validate session truly in background so splash screen never blocks on network.
+        void (async () => {
+          try {
+            const fresh = await api.me(stored.token);
+            if (!active) return;
+            const updated: AuthState = { token: stored.token, user: fresh.user };
+            setAuth(updated);
+            await authStore.saveAuth(updated);
+          } catch (err) {
+            if (err instanceof ApiError && err.status === 401 && active) {
+              setAuth(null);
+              await authStore.clearAuth();
+            }
           }
-        }
+        })();
       })
-      .finally(() => {
+      .catch(() => {
         if (active) setReady(true);
       });
     return () => {
