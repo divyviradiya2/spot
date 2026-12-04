@@ -30,11 +30,11 @@ import {
 } from '@/components/ui';
 
 const PRESETS: { value: ExportPreset; label: string }[] = [
-  { value: 'last_7_days', label: 'Last 7 days' },
-  { value: 'last_30_days', label: 'Last 30 days' },
-  { value: 'last_week', label: 'Last week' },
-  { value: 'last_month', label: 'Last month' },
-  { value: 'this_month', label: 'This month' },
+  { value: 'last_7_days', label: '7 Days' },
+  { value: 'last_30_days', label: '30 Days' },
+  { value: 'last_week', label: 'Last Week' },
+  { value: 'this_month', label: 'This Month' },
+  { value: 'last_month', label: 'Last Month' },
   { value: 'custom', label: 'Custom' }
 ];
 
@@ -57,19 +57,6 @@ function formatDuration(mins: number | null | undefined): string {
   const days = Math.floor(hrs / 24);
   const remH = hrs % 24;
   return remH > 0 ? `${days}d ${remH}h` : `${days}d`;
-}
-
-function formatWasteMix(wasteTypes?: Record<string, number>): string {
-  if (!wasteTypes || Object.keys(wasteTypes).length === 0) return 'None in period';
-  const labels: Record<string, string> = {
-    dry: 'Dry',
-    wet: 'Wet',
-    mixed: 'Mixed',
-    unknown: 'Unspecified'
-  };
-  return Object.entries(wasteTypes)
-    .map(([k, v]) => `${labels[k] ?? k}: ${v}`)
-    .join(' · ');
 }
 
 export default function ContractorExportsScreen() {
@@ -138,11 +125,16 @@ export default function ContractorExportsScreen() {
 
   const analytics = preview?.analytics;
   const activeStatuses = STATUS_ORDER.filter((s) => (preview?.byStatus?.[s] ?? 0) > 0);
+  const total = preview?.total ?? 0;
+  const completedPct = total > 0 && analytics ? Math.round((analytics.completed / total) * 100) : 0;
+  const activePct = total > 0 && analytics ? Math.round((analytics.active / total) * 100) : 0;
+  const rejectedPct = Math.max(0, 100 - completedPct - activePct);
+  const maxLocTotal = analytics?.locationStats?.[0]?.total ?? 1;
 
   return (
     <Screen
       title="Reports & Export"
-      subtitle={preview ? `${preview.period.startDate} – ${preview.period.endDate}` : 'Asia/Kolkata'}
+      subtitle={preview ? `${preview.period.startDate} to ${preview.period.endDate}` : 'Asia/Kolkata'}
       left={
         <Pressable onPress={() => router.back()} hitSlop={10} style={styles.backBtn}>
           <Ionicons name="chevron-back" size={22} color={palette.accent} />
@@ -152,7 +144,7 @@ export default function ContractorExportsScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: headerInset, paddingBottom: 108 + insets.bottom }
+          { paddingTop: headerInset, paddingBottom: 112 + insets.bottom }
         ]}
         keyboardShouldPersistTaps="handled"
       >
@@ -203,7 +195,7 @@ export default function ContractorExportsScreen() {
         ) : null}
 
         {loading && !preview ? (
-          <Spinner label="Loading period summary…" />
+          <Spinner label="Loading summary…" />
         ) : !preview ? (
           <EmptyState
             icon="document-text-outline"
@@ -212,77 +204,163 @@ export default function ContractorExportsScreen() {
           />
         ) : (
           <>
-            {/* 2x2 KPI Grid (matches PDF) */}
-            <View style={styles.kpiGrid}>
-              <View style={styles.kpiCard}>
-                <Text style={styles.kpiLabel}>Total Reports</Text>
-                <Text style={styles.kpiValue}>{preview.total}</Text>
+            {/* Overview Hero Card */}
+            <View style={styles.heroCard}>
+              <View style={styles.heroStatsRow}>
+                <View style={styles.heroStat}>
+                  <Text style={styles.heroNum}>{total}</Text>
+                  <Text style={styles.heroLabel}>Total</Text>
+                </View>
+                <View style={styles.heroDivider} />
+                <View style={styles.heroStat}>
+                  <Text style={[styles.heroNum, { color: palette.success }]}>
+                    {analytics?.completed ?? 0}
+                  </Text>
+                  <Text style={styles.heroLabel}>Verified ({completedPct}%)</Text>
+                </View>
+                <View style={styles.heroDivider} />
+                <View style={styles.heroStat}>
+                  <Text style={styles.heroNum}>
+                    {formatDuration(analytics?.avgResolutionMinutes)}
+                  </Text>
+                  <Text style={styles.heroLabel}>Avg Resolve</Text>
+                </View>
               </View>
-              <View style={styles.kpiCard}>
-                <Text style={styles.kpiLabel}>Verified / Billed</Text>
-                <Text style={styles.kpiValue}>
-                  {analytics ? `${analytics.completed} (${analytics.completionRatePct}%)` : '—'}
-                </Text>
-              </View>
-              <View style={styles.kpiCard}>
-                <Text style={styles.kpiLabel}>Avg Resolution</Text>
-                <Text style={styles.kpiValue}>
-                  {formatDuration(analytics?.avgResolutionMinutes)}
-                </Text>
-              </View>
-              <View style={styles.kpiCard}>
-                <Text style={styles.kpiLabel}>Est. Waste</Text>
-                <Text style={styles.kpiValue}>
-                  {analytics && analytics.totalWeightMaxKg > 0
-                    ? `${analytics.totalWeightMinKg}–${analytics.totalWeightMaxKg} kg`
-                    : '—'}
-                </Text>
-              </View>
+
+              {total > 0 && analytics ? (
+                <>
+                  <View style={styles.progressTrack}>
+                    {completedPct > 0 ? (
+                      <View
+                        style={[
+                          styles.progressSeg,
+                          { width: `${completedPct}%`, backgroundColor: palette.success }
+                        ]}
+                      />
+                    ) : null}
+                    {activePct > 0 ? (
+                      <View
+                        style={[
+                          styles.progressSeg,
+                          { width: `${activePct}%`, backgroundColor: palette.accent }
+                        ]}
+                      />
+                    ) : null}
+                    {rejectedPct > 0 ? (
+                      <View
+                        style={[
+                          styles.progressSeg,
+                          { width: `${rejectedPct}%`, backgroundColor: palette.danger }
+                        ]}
+                      />
+                    ) : null}
+                  </View>
+                  <View style={styles.legendRow}>
+                    <View style={styles.legendItem}>
+                      <View style={[styles.legendDot, { backgroundColor: palette.success }]} />
+                      <Text style={styles.legendText}>Verified {analytics.completed}</Text>
+                    </View>
+                    <View style={styles.legendItem}>
+                      <View style={[styles.legendDot, { backgroundColor: palette.accent }]} />
+                      <Text style={styles.legendText}>Active {analytics.active}</Text>
+                    </View>
+                    <View style={styles.legendItem}>
+                      <View style={[styles.legendDot, { backgroundColor: palette.danger }]} />
+                      <Text style={styles.legendText}>Rejected {analytics.rejected}</Text>
+                    </View>
+                  </View>
+                </>
+              ) : null}
             </View>
 
-            {/* Performance, SLA & Quality Summary (matches PDF) */}
+            {/* Operations & Quality Highlights */}
             {analytics ? (
+              <View style={styles.miniGrid}>
+                <View style={styles.miniCard}>
+                  <Text style={styles.miniLabel}>Avg Approval</Text>
+                  <Text style={styles.miniVal}>{formatDuration(analytics.avgApprovalMinutes)}</Text>
+                </View>
+                <View style={styles.miniCard}>
+                  <Text style={styles.miniLabel}>Work Rework</Text>
+                  <Text style={styles.miniVal}>{analytics.totalWorkRejections}</Text>
+                </View>
+                <View style={styles.miniCard}>
+                  <Text style={styles.miniLabel}>Est. Waste</Text>
+                  <Text style={styles.miniVal}>
+                    {analytics.totalWeightMaxKg > 0
+                      ? `${analytics.totalWeightMinKg}–${analytics.totalWeightMaxKg} kg`
+                      : '—'}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+
+            {/* Location Hotspots */}
+            {analytics?.locationStats?.length ? (
               <>
-                <SectionHeader title="Performance, SLA & Quality" />
+                <SectionHeader title="Most Reported Locations" />
                 <GroupedSection>
-                  <GroupedRow>
-                    <View style={styles.kvRow}>
-                      <Text style={styles.kvLabel}>Active Pipeline</Text>
-                      <Text style={styles.kvCount}>{analytics.active}</Text>
-                    </View>
-                  </GroupedRow>
-                  <GroupedRow>
-                    <View style={styles.kvRow}>
-                      <Text style={styles.kvLabel}>Rejected Reports</Text>
-                      <Text style={styles.kvCount}>{analytics.rejected}</Text>
-                    </View>
-                  </GroupedRow>
-                  <GroupedRow>
-                    <View style={styles.kvRow}>
-                      <Text style={styles.kvLabel}>Avg Approval Time</Text>
-                      <Text style={styles.kvCount}>{formatDuration(analytics.avgApprovalMinutes)}</Text>
-                    </View>
-                  </GroupedRow>
-                  <GroupedRow>
-                    <View style={styles.kvRow}>
-                      <Text style={styles.kvLabel}>Work Rework / Rejections</Text>
-                      <Text style={styles.kvCount}>{analytics.totalWorkRejections}</Text>
-                    </View>
-                  </GroupedRow>
-                  <GroupedRow>
-                    <View style={styles.kvRow}>
-                      <Text style={styles.kvLabel}>AI Coverage</Text>
-                      <Text style={styles.kvCount}>
-                        {analytics.aiAnalyzedCount} auto · {analytics.manualReviewCount} manual
-                      </Text>
-                    </View>
-                  </GroupedRow>
-                  <GroupedRow>
-                    <View style={styles.kvRow}>
-                      <Text style={styles.kvLabel}>Waste Mix</Text>
-                      <Text style={styles.kvCount}>{formatWasteMix(analytics.wasteTypes)}</Text>
-                    </View>
-                  </GroupedRow>
+                  {analytics.locationStats.map((loc) => {
+                    const barWidth = Math.max(8, Math.round((loc.total / maxLocTotal) * 100));
+                    return (
+                      <GroupedRow key={loc.locationName}>
+                        <View style={styles.locBlock}>
+                          <View style={styles.locTop}>
+                            <Text style={styles.rowTitle} numberOfLines={1}>
+                              {loc.locationName}
+                            </Text>
+                            <Text style={styles.locCount}>
+                              {loc.total} {loc.total === 1 ? 'report' : 'reports'}
+                            </Text>
+                          </View>
+                          <View style={styles.locBarTrack}>
+                            <View style={[styles.locBarFill, { width: `${barWidth}%` }]} />
+                          </View>
+                          <View style={styles.locMetaRow}>
+                            <Text style={styles.locMetaItem}>Verified {loc.completed}</Text>
+                            <Text style={styles.locMetaItem}>Active {loc.active}</Text>
+                            <Text style={styles.locMetaItem}>Rejected {loc.rejected}</Text>
+                            <Text style={[styles.locMetaItem, { marginLeft: 'auto', fontWeight: '600' }]}>
+                              {loc.completionRatePct}% done
+                            </Text>
+                          </View>
+                        </View>
+                      </GroupedRow>
+                    );
+                  })}
+                </GroupedSection>
+              </>
+            ) : null}
+
+            {/* Worker Billing Summary */}
+            {analytics?.workerStats?.length ? (
+              <>
+                <SectionHeader title="Worker Billing" />
+                <GroupedSection>
+                  {analytics.workerStats.map((w) => {
+                    const metaParts = [
+                      `${w.assigned} assigned`,
+                      w.avgCleaningMinutes != null ? `Avg ${formatDuration(w.avgCleaningMinutes)}` : null,
+                      w.workRejections > 0 ? `${w.workRejections} rework` : null,
+                      w.weightMaxKg > 0 ? `${w.weightMinKg}–${w.weightMaxKg} kg` : null
+                    ].filter(Boolean);
+                    return (
+                      <GroupedRow key={w.workerName}>
+                        <View style={styles.workerRow}>
+                          <View style={{ flex: 1, gap: 2 }}>
+                            <Text style={styles.rowTitle} numberOfLines={1}>
+                              {w.workerName}
+                            </Text>
+                            <Text style={styles.rowSub}>{metaParts.join(' · ')}</Text>
+                          </View>
+                          <View style={styles.workerVerifiedBadge}>
+                            <Text style={styles.workerVerifiedNum}>{w.completed}</Text>
+                            <Text style={styles.workerVerifiedLabel}>verified</Text>
+                          </View>
+                        </View>
+                      </GroupedRow>
+                    );
+                  })}
                 </GroupedSection>
               </>
             ) : null}
@@ -290,7 +368,7 @@ export default function ContractorExportsScreen() {
             {/* Status Breakdown */}
             {activeStatuses.length > 0 ? (
               <>
-                <SectionHeader title="Status Breakdown" />
+                <SectionHeader title="By Status" />
                 <GroupedSection>
                   {activeStatuses.map((s) => (
                     <GroupedRow key={s}>
@@ -304,56 +382,7 @@ export default function ContractorExportsScreen() {
               </>
             ) : null}
 
-            {/* Location Hotspots (matches PDF) */}
-            {analytics?.locationStats?.length ? (
-              <>
-                <SectionHeader title="Location Hotspots" />
-                <GroupedSection>
-                  {analytics.locationStats.map((loc) => (
-                    <GroupedRow key={loc.locationName}>
-                      <View style={styles.kvRow}>
-                        <View style={{ flex: 1, gap: 2 }}>
-                          <Text style={styles.rowTitle} numberOfLines={1}>
-                            {loc.locationName}
-                          </Text>
-                          <Text style={styles.rowSub}>
-                            {loc.completed} verified · {loc.active} active · {loc.rejected} rejected · {loc.completionRatePct}%
-                          </Text>
-                        </View>
-                        <Text style={styles.kvCount}>{loc.total}</Text>
-                      </View>
-                    </GroupedRow>
-                  ))}
-                </GroupedSection>
-              </>
-            ) : null}
-
-            {/* Worker Performance & Billing Summary (matches PDF) */}
-            {analytics?.workerStats?.length ? (
-              <>
-                <SectionHeader title="Worker Performance & Billing" />
-                <GroupedSection>
-                  {analytics.workerStats.map((w) => (
-                    <GroupedRow key={w.workerName}>
-                      <View style={styles.kvRow}>
-                        <View style={{ flex: 1, gap: 2 }}>
-                          <Text style={styles.rowTitle} numberOfLines={1}>
-                            {w.workerName}
-                          </Text>
-                          <Text style={styles.rowSub}>
-                            {w.assigned} assigned · {w.workRejections} rework · Avg {formatDuration(w.avgCleaningMinutes)}
-                            {w.weightMaxKg > 0 ? ` · ${w.weightMinKg}–${w.weightMaxKg} kg` : ''}
-                          </Text>
-                        </View>
-                        <Text style={styles.kvCount}>{w.completed} verified</Text>
-                      </View>
-                    </GroupedRow>
-                  ))}
-                </GroupedSection>
-              </>
-            ) : null}
-
-            {/* Trash Categories Breakdown (matches PDF) */}
+            {/* Trash Categories */}
             {analytics?.topCategories?.length ? (
               <>
                 <SectionHeader title="Trash Categories" />
@@ -361,7 +390,7 @@ export default function ContractorExportsScreen() {
                   {analytics.topCategories.map((c) => (
                     <GroupedRow key={c.category}>
                       <View style={styles.kvRow}>
-                        <Text style={styles.kvLabel}>{c.category}</Text>
+                        <Text style={styles.rowTitle}>{c.category}</Text>
                         <Text style={styles.kvCount}>{c.count}</Text>
                       </View>
                     </GroupedRow>
@@ -418,11 +447,7 @@ const styles = StyleSheet.create({
   },
   chipText: { fontSize: 13, fontWeight: '500', color: palette.textSecondary },
   chipTextActive: { color: palette.accent, fontWeight: '600' },
-  customCard: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 14
-  },
+  customCard: { flexDirection: 'row', gap: 10, marginBottom: 14 },
   customField: { flex: 1, gap: 4 },
   customLabel: { fontSize: 12, fontWeight: '600', color: palette.textSecondary, paddingLeft: 2 },
   input: {
@@ -435,37 +460,65 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: palette.text
   },
-  kpiGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    marginBottom: 6
-  },
-  kpiCard: {
-    width: '48.4%',
+  heroCard: {
     backgroundColor: palette.surface,
-    borderRadius: 12,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.borderStrong,
+    padding: 16,
+    gap: 14
+  },
+  heroStatsRow: { flexDirection: 'row', alignItems: 'center' },
+  heroStat: { flex: 1, alignItems: 'center', gap: 2 },
+  heroDivider: { width: StyleSheet.hairlineWidth, height: 30, backgroundColor: palette.border },
+  heroNum: { fontSize: 22, fontWeight: '700', color: palette.text, letterSpacing: -0.4 },
+  heroLabel: { fontSize: 12, fontWeight: '500', color: palette.textSecondary },
+  progressTrack: {
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: palette.canvas,
+    flexDirection: 'row',
+    overflow: 'hidden'
+  },
+  progressSeg: { height: '100%' },
+  legendRow: { flexDirection: 'row', justifyContent: 'space-around' },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  legendDot: { width: 7, height: 7, borderRadius: 4 },
+  legendText: { fontSize: 12, fontWeight: '500', color: palette.textSecondary },
+  miniGrid: { flexDirection: 'row', gap: 8, marginTop: 10, marginBottom: 4 },
+  miniCard: {
+    flex: 1,
+    backgroundColor: palette.surface,
+    borderRadius: 11,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: palette.border,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 4
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    gap: 2
   },
-  kpiLabel: { fontSize: 12, fontWeight: '500', color: palette.textSecondary },
-  kpiValue: { fontSize: 18, fontWeight: '700', color: palette.text, letterSpacing: -0.3 },
+  miniLabel: { fontSize: 11, fontWeight: '500', color: palette.textSecondary },
+  miniVal: { fontSize: 14, fontWeight: '700', color: palette.text },
+  locBlock: { gap: 7 },
+  locTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  locCount: { fontSize: 13, fontWeight: '600', color: palette.text },
+  locBarTrack: {
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: palette.canvas,
+    overflow: 'hidden'
+  },
+  locBarFill: { height: '100%', backgroundColor: palette.accent, borderRadius: 3 },
+  locMetaRow: { flexDirection: 'row', gap: 12 },
+  locMetaItem: { fontSize: 12, color: palette.textSecondary },
+  workerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  workerVerifiedBadge: { alignItems: 'flex-end' },
+  workerVerifiedNum: { fontSize: 18, fontWeight: '700', color: palette.success, lineHeight: 20 },
+  workerVerifiedLabel: { fontSize: 11, color: palette.textSecondary },
   kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  kvLabel: { fontSize: 14, color: palette.textSecondary },
-  kvCount: { fontSize: 14, fontWeight: '600', color: palette.text, flexShrink: 1, textAlign: 'right' },
-  rowTitle: { fontSize: 15, fontWeight: '600', color: palette.text },
+  kvCount: { fontSize: 14, fontWeight: '600', color: palette.text },
+  rowTitle: { fontSize: 15, fontWeight: '600', color: palette.text, flex: 1 },
   rowSub: { fontSize: 12, color: palette.textSecondary },
-  floatingBar: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    zIndex: 20
-  },
-  floatingRow: {
-    flexDirection: 'row',
-    gap: 10
-  }
+  floatingBar: { position: 'absolute', left: 16, right: 16, zIndex: 20 },
+  floatingRow: { flexDirection: 'row', gap: 10 }
 });
