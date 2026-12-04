@@ -221,6 +221,32 @@ export interface ExportPreview {
   period: { preset: ExportPreset; startDate: string; endDate: string };
   total: number;
   byStatus: Record<string, number>;
+  analytics?: {
+    total: number;
+    completed: number;
+    active: number;
+    rejected: number;
+    completionRatePct: number;
+    avgApprovalMinutes: number | null;
+    avgResolutionMinutes: number | null;
+    totalWorkRejections: number;
+    totalWeightMinKg: number;
+    totalWeightMaxKg: number;
+    locationStats: Array<{
+      locationName: string;
+      total: number;
+      completed: number;
+      active: number;
+      rejected: number;
+      completionRatePct: number;
+    }>;
+    workerStats: Array<{
+      workerName: string;
+      assigned: number;
+      completed: number;
+      workRejections: number;
+    }>;
+  };
   reports: Array<{
     id: string;
     student_name: string;

@@ -1,5 +1,6 @@
 import { ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError } from '@/services/api';
-import { captureCurrentGps, haversineDistanceMeters } from '@/services/location';
+import { captureCurrentGps } from '@/services/location';
 import type { GpsCapture, Location } from '@/types';
 import {
   ErrorView,
@@ -51,11 +52,8 @@ export default function NewReportScreen() {
   const [description, setDescription] = useState('');
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
   const [gps, setGps] = useState<GpsCapture | null>(null);
-  const [gpsLoading, setGpsLoading] = useState(false);
-  const [gpsError, setGpsError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const containerRef = useRef<ComponentRef<typeof View>>(null);
   const triggerRef = useRef<ComponentRef<typeof View>>(null);
@@ -74,41 +72,16 @@ export default function NewReportScreen() {
 
   const selectedLocation = locations?.find((l) => l.id === locationId) ?? null;
   const trimmedDesc = description.trim();
-
-  const distanceM =
-    gps && selectedLocation?.latitude != null && selectedLocation?.longitude != null
-      ? haversineDistanceMeters(
-          gps.latitude,
-          gps.longitude,
-          Number(selectedLocation.latitude),
-          Number(selectedLocation.longitude)
-        )
-      : null;
-  const allowedRadiusM = selectedLocation?.allowed_radius_m ?? 50;
-  const canSubmit = Boolean(
-    photo && locationId && trimmedDesc.length >= 5 && gps && !gpsLoading && !submitting
-  );
-
-  const refreshGps = useCallback(async () => {
-    setGpsLoading(true);
-    setGpsError(null);
-    const res = await captureCurrentGps();
-    if (res.ok) {
-      setGps(res.gps);
-    } else {
-      setGps(null);
-      setGpsError(res.message);
-    }
-    setGpsLoading(false);
-  }, []);
+  const canSubmit = Boolean(photo && locationId && trimmedDesc.length >= 5 && !submitting);
 
   function handlePhotoChange(nextPhoto: PickedPhoto | null) {
     setPhoto(nextPhoto);
     if (nextPhoto) {
-      void refreshGps();
+      void captureCurrentGps().then((res) => {
+        if (res.ok) setGps(res.gps);
+      });
     } else {
       setGps(null);
-      setGpsError(null);
     }
   }
 
@@ -126,20 +99,34 @@ export default function NewReportScreen() {
   }
 
   async function onSubmit() {
-    if (!photo || !locationId || trimmedDesc.length < 5 || !gps) return;
+    if (!photo || !locationId || trimmedDesc.length < 5) return;
     setSubmitting(true);
-    setSubmitError(null);
     try {
+      let currentGps = gps;
+      const isStale =
+        !currentGps || Date.now() - new Date(currentGps.capturedAt).getTime() > 90_000;
+      if (isStale) {
+        const res = await captureCurrentGps();
+        if (!res.ok) {
+          Alert.alert('Location Required', res.message);
+          setSubmitting(false);
+          return;
+        }
+        currentGps = res.gps;
+        setGps(res.gps);
+      }
+
       const imageUrl = await api.uploadImage(token, photo.uri, photo.mimeType);
       await api.createReport(token, {
         locationId,
         description: trimmedDesc,
         imageUrl,
-        gps
+        gps: currentGps!
       });
       router.replace('/(app)/student/home');
     } catch (e) {
-      setSubmitError(e instanceof ApiError ? e.message : 'Could not submit the report. Try again.');
+      const msg = e instanceof ApiError ? e.message : 'Could not submit the report. Try again.';
+      Alert.alert('Submission Failed', msg);
       setSubmitting(false);
     }
   }
@@ -219,56 +206,6 @@ export default function NewReportScreen() {
                 <SectionHeader title="Photo of Issue" />
                 <PhotoPicker photo={photo} onChange={handlePhotoChange} disabled={submitting} />
 
-                {photo ? (
-                  <View style={styles.gpsCard}>
-                    <View style={styles.gpsHeader}>
-                      <Ionicons
-                        name={gpsError ? 'location-outline' : 'navigate-circle-outline'}
-                        size={16}
-                        color={
-                          gpsError
-                            ? palette.danger
-                            : distanceM !== null && distanceM > allowedRadiusM
-                              ? palette.warn
-                              : palette.accent
-                        }
-                      />
-                      <Text style={styles.gpsTitle}>
-                        {gpsLoading
-                          ? 'Capturing GPS location…'
-                          : gpsError
-                            ? 'GPS Verification Needed'
-                            : gps
-                              ? `GPS Captured (±${Math.round(gps.accuracyM)}m)`
-                              : 'Waiting for GPS'}
-                      </Text>
-                      {!gpsLoading ? (
-                        <Pressable onPress={refreshGps} hitSlop={8}>
-                          <Text style={styles.gpsRetry}>Retry GPS</Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                    {gpsError ? <Text style={styles.gpsSubError}>{gpsError}</Text> : null}
-                    {!gpsError && gps && distanceM !== null ? (
-                      <Text
-                        style={[
-                          styles.gpsSub,
-                          distanceM > allowedRadiusM && { color: palette.warn }
-                        ]}
-                      >
-                        {distanceM <= allowedRadiusM
-                          ? `Within permitted area (${Math.round(distanceM)}m / ${allowedRadiusM}m)`
-                          : `Outside permitted area (${Math.round(distanceM)}m away, limit ${allowedRadiusM}m)`}
-                      </Text>
-                    ) : null}
-                    {!gpsError && gps && selectedLocation && selectedLocation.latitude == null ? (
-                      <Text style={[styles.gpsSub, { color: palette.warn }]}>
-                        This location has no coordinates configured yet.
-                      </Text>
-                    ) : null}
-                  </View>
-                ) : null}
-
                 <SectionHeader
                   title="Description"
                   right={
@@ -290,13 +227,6 @@ export default function NewReportScreen() {
                     editable={!submitting}
                   />
                 </View>
-
-                {submitError ? (
-                  <View style={styles.errorBanner}>
-                    <Ionicons name="alert-circle-outline" size={16} color={palette.danger} />
-                    <Text style={styles.errorText}>{submitError}</Text>
-                  </View>
-                ) : null}
               </>
             )}
           </ScrollView>

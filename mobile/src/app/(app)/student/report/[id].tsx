@@ -149,9 +149,7 @@ export default function StudentReportDetail() {
             ) : null}
           </GroupedSection>
 
-          <View style={{ marginTop: 12 }}>
-            <AiAnalysisSection data={data} />
-          </View>
+          <AiAnalysisSection data={data} />
 
           {hasVerifiedResult ? (
             <>

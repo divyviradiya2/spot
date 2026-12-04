@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -47,14 +48,12 @@ export default function ContractorExportsScreen() {
   const [preview, setPreview] = useState<ExportPreview | null>(null);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const loadPreview = useCallback(async () => {
     if (preset === 'custom' && (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate))) {
       return;
     }
     setLoading(true);
-    setError(null);
     try {
       const res = await api.exportPreview(token, {
         preset,
@@ -63,7 +62,7 @@ export default function ContractorExportsScreen() {
       });
       setPreview(res);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not load export preview.');
+      Alert.alert('Preview Error', e instanceof ApiError ? e.message : 'Could not load export preview.');
     } finally {
       setLoading(false);
     }
@@ -75,11 +74,10 @@ export default function ContractorExportsScreen() {
 
   async function handleExport(format: 'csv' | 'pdf') {
     if (preset === 'custom' && (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate))) {
-      setError('Enter valid YYYY-MM-DD start and end dates.');
+      Alert.alert('Invalid Dates', 'Enter valid YYYY-MM-DD start and end dates.');
       return;
     }
     setExporting(format);
-    setError(null);
     try {
       await api.downloadAndShareExport(token, format, {
         preset,
@@ -87,7 +85,7 @@ export default function ContractorExportsScreen() {
         endDate: preset === 'custom' ? endDate : undefined
       });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : `Could not export ${format.toUpperCase()}.`);
+      Alert.alert('Export Failed', e instanceof ApiError ? e.message : `Could not export ${format.toUpperCase()}.`);
     } finally {
       setExporting(null);
     }
@@ -148,42 +146,85 @@ export default function ContractorExportsScreen() {
           </View>
         ) : null}
 
-        {error ? (
-          <View style={styles.errorBox}>
-            <Ionicons name="alert-circle-outline" size={16} color={palette.danger} />
-            <Text style={styles.errorText}>{error}</Text>
-          </View>
-        ) : null}
-
         <SectionHeader title="Summary" />
         {loading ? (
           <Spinner label="Loading period summary…" />
         ) : preview ? (
-          <GroupedSection>
-            <GroupedRow>
-              <View style={styles.kvRow}>
-                <Text style={styles.kvLabel}>Date Range</Text>
-                <Text style={styles.kvVal}>
-                  {preview.period.startDate} → {preview.period.endDate}
-                </Text>
-              </View>
-            </GroupedRow>
-            <GroupedRow>
-              <View style={styles.kvRow}>
-                <Text style={styles.kvLabel}>Matching Reports</Text>
-                <Text style={styles.kvVal}>{preview.total}</Text>
-              </View>
-            </GroupedRow>
-            {Object.keys(preview.byStatus).length > 0 ? (
+          <>
+            <GroupedSection>
               <GroupedRow>
-                <Text style={styles.breakdownText}>
-                  {Object.entries(preview.byStatus)
-                    .map(([k, v]) => `${k}: ${v}`)
-                    .join(' · ')}
-                </Text>
+                <View style={styles.kvRow}>
+                  <Text style={styles.kvLabel}>Date Range</Text>
+                  <Text style={styles.kvVal}>
+                    {preview.period.startDate} → {preview.period.endDate}
+                  </Text>
+                </View>
               </GroupedRow>
+              <GroupedRow>
+                <View style={styles.kvRow}>
+                  <Text style={styles.kvLabel}>Total Reports</Text>
+                  <Text style={styles.kvVal}>{preview.total}</Text>
+                </View>
+              </GroupedRow>
+              {preview.analytics ? (
+                <>
+                  <GroupedRow>
+                    <View style={styles.kvRow}>
+                      <Text style={styles.kvLabel}>Verified / Billed</Text>
+                      <Text style={styles.kvVal}>
+                        {preview.analytics.completed} ({preview.analytics.completionRatePct}%)
+                      </Text>
+                    </View>
+                  </GroupedRow>
+                  <GroupedRow>
+                    <View style={styles.kvRow}>
+                      <Text style={styles.kvLabel}>Work Rework</Text>
+                      <Text style={styles.kvVal}>{preview.analytics.totalWorkRejections}</Text>
+                    </View>
+                  </GroupedRow>
+                  {preview.analytics.totalWeightMaxKg > 0 ? (
+                    <GroupedRow>
+                      <View style={styles.kvRow}>
+                        <Text style={styles.kvLabel}>Est. Waste Weight</Text>
+                        <Text style={styles.kvVal}>
+                          {preview.analytics.totalWeightMinKg}–{preview.analytics.totalWeightMaxKg} kg
+                        </Text>
+                      </View>
+                    </GroupedRow>
+                  ) : null}
+                </>
+              ) : null}
+              {Object.keys(preview.byStatus).length > 0 ? (
+                <GroupedRow>
+                  <Text style={styles.breakdownText}>
+                    {Object.entries(preview.byStatus)
+                      .map(([k, v]) => `${k}: ${v}`)
+                      .join(' · ')}
+                  </Text>
+                </GroupedRow>
+              ) : null}
+            </GroupedSection>
+
+            {preview.analytics?.locationStats?.length ? (
+              <>
+                <SectionHeader title="Top Locations" />
+                <GroupedSection>
+                  {preview.analytics.locationStats.slice(0, 5).map((loc) => (
+                    <GroupedRow key={loc.locationName}>
+                      <View style={styles.kvRow}>
+                        <Text style={[styles.kvLabel, { flex: 1 }]} numberOfLines={1}>
+                          {loc.locationName}
+                        </Text>
+                        <Text style={styles.kvVal}>
+                          {loc.total} ({loc.completed} verified)
+                        </Text>
+                      </View>
+                    </GroupedRow>
+                  ))}
+                </GroupedSection>
+              </>
             ) : null}
-          </GroupedSection>
+          </>
         ) : null}
 
         <View style={styles.actions}>

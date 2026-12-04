@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -52,7 +53,6 @@ export default function ContractorLocationsScreen() {
   const [radiusText, setRadiusText] = useState('50');
   const [gpsBusy, setGpsBusy] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
 
   const load = useCallback(
     async (isRefresh = false) => {
@@ -83,7 +83,6 @@ export default function ContractorLocationsScreen() {
     setLatText('');
     setLngText('');
     setRadiusText('50');
-    setFormError(null);
     setModalOpen(true);
   }
 
@@ -94,19 +93,17 @@ export default function ContractorLocationsScreen() {
     setLatText(loc.latitude != null ? String(loc.latitude) : '');
     setLngText(loc.longitude != null ? String(loc.longitude) : '');
     setRadiusText(String(loc.allowed_radius_m ?? 50));
-    setFormError(null);
     setModalOpen(true);
   }
 
   async function fillCurrentGps() {
     setGpsBusy(true);
-    setFormError(null);
     const res = await captureCurrentGps();
     if (res.ok) {
       setLatText(res.gps.latitude.toFixed(6));
       setLngText(res.gps.longitude.toFixed(6));
     } else {
-      setFormError(res.message);
+      Alert.alert('GPS Error', res.message);
     }
     setGpsBusy(false);
   }
@@ -118,24 +115,23 @@ export default function ContractorLocationsScreen() {
     const radius = Number(radiusText.trim());
 
     if (trimmedName.length < 2) {
-      setFormError('Location name must be at least 2 characters.');
+      Alert.alert('Invalid Name', 'Location name must be at least 2 characters.');
       return;
     }
     if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
-      setFormError('Enter a valid latitude (-90 to 90).');
+      Alert.alert('Invalid Latitude', 'Enter a valid latitude (-90 to 90).');
       return;
     }
     if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
-      setFormError('Enter a valid longitude (-180 to 180).');
+      Alert.alert('Invalid Longitude', 'Enter a valid longitude (-180 to 180).');
       return;
     }
     if (!Number.isInteger(radius) || radius < 5 || radius > 5000) {
-      setFormError('Allowed radius must be a whole number between 5m and 5000m.');
+      Alert.alert('Invalid Radius', 'Allowed radius must be a whole number between 5m and 5000m.');
       return;
     }
 
     setSaving(true);
-    setFormError(null);
     try {
       const payload = {
         name: trimmedName,
@@ -152,7 +148,7 @@ export default function ContractorLocationsScreen() {
       setModalOpen(false);
       await load(false);
     } catch (e) {
-      setFormError(e instanceof ApiError ? e.message : 'Could not save location.');
+      Alert.alert('Save Failed', e instanceof ApiError ? e.message : 'Could not save location.');
     } finally {
       setSaving(false);
     }
@@ -322,8 +318,6 @@ export default function ContractorLocationsScreen() {
                 />
               </View>
             </View>
-
-            {formError ? <Text style={styles.formError}>{formError}</Text> : null}
 
             <PrimaryButton
               label={editing ? 'Save Changes' : 'Create Location'}

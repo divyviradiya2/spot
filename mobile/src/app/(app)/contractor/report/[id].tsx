@@ -241,9 +241,7 @@ export default function ContractorReportDetail() {
               ) : null}
             </GroupedSection>
 
-            <View style={{ marginTop: 12 }}>
-              <AiAnalysisSection data={task} />
-            </View>
+            <AiAnalysisSection data={task} />
 
             {/* Cleaning Submission / Verified Photo */}
             {task.status === 'work_submitted' && pendingSubmissionImage ? (

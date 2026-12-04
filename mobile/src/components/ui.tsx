@@ -899,39 +899,42 @@ export function DirectionsButton({
   );
 }
 
-export function AiAnalysisSection({
-  data,
-  compact = false
-}: {
-  data: AiMetadata;
-  compact?: boolean;
-}) {
+export function AiAnalysisSection({ data }: { data: AiMetadata; compact?: boolean }) {
   const status = data.ai_analysis_status ?? 'not_run';
   if (status === 'not_run') return null;
 
   if (status === 'processing') {
     return (
-      <View style={styles.aiBox}>
-        <View style={styles.aiRow}>
-          <ActivityIndicator size="small" color={palette.accent} />
-          <Text style={styles.aiMuted}>Analyzing photo for trash...</Text>
-        </View>
-      </View>
+      <>
+        <SectionHeader title="Trash Analysis" />
+        <GroupedSection>
+          <GroupedRow>
+            <View style={styles.aiRow}>
+              <ActivityIndicator size="small" color={palette.textSecondary} />
+              <Text style={styles.aiMuted}>Analyzing photo…</Text>
+            </View>
+          </GroupedRow>
+        </GroupedSection>
+      </>
     );
   }
 
   if (status === 'manual_review' || status === 'failed' || data.ai_manual_review_required) {
     return (
-      <View style={[styles.aiBox, styles.aiWarnBox]}>
-        <View style={styles.aiHeaderRow}>
-          <Ionicons name="eye-outline" size={15} color={palette.warn} />
-          <Text style={[styles.aiTitle, { color: palette.warn }]}>Manual Review Required</Text>
-        </View>
-        <Text style={styles.aiBody}>
-          {data.ai_manual_review_reason ||
-            'AI could not confidently identify trash. Original photo is preserved for contractor review.'}
-        </Text>
-      </View>
+      <>
+        <SectionHeader title="Trash Analysis" />
+        <GroupedSection>
+          <GroupedRow>
+            <View style={{ gap: 4 }}>
+              <Text style={styles.aiWarnTitle}>Manual Review Required</Text>
+              <Text style={styles.aiBody}>
+                {data.ai_manual_review_reason ||
+                  'Could not identify trash automatically. Original photo is preserved for contractor review.'}
+              </Text>
+            </View>
+          </GroupedRow>
+        </GroupedSection>
+      </>
     );
   }
 
@@ -948,51 +951,43 @@ export function AiAnalysisSection({
   const confidencePct =
     data.ai_confidence != null ? `${Math.round(Number(data.ai_confidence) * 100)}%` : null;
 
+  const rows: Array<{ label: string; value: string }> = [];
+  if (data.ai_trash_category) rows.push({ label: 'Category', value: data.ai_trash_category });
+  if (data.ai_waste_type) {
+    const wt = data.ai_waste_type.charAt(0).toUpperCase() + data.ai_waste_type.slice(1);
+    rows.push({ label: 'Waste Type', value: wt });
+  }
+  if (data.ai_estimated_quantity) rows.push({ label: 'Est. Quantity', value: data.ai_estimated_quantity });
+  if (dims) rows.push({ label: 'Est. Size', value: dims });
+  if (weight) rows.push({ label: 'Est. Weight', value: weight });
+
   return (
-    <View style={styles.aiBox}>
-      <View style={styles.aiHeaderRow}>
-        <Ionicons name="sparkles-outline" size={14} color={palette.accent} />
-        <Text style={styles.aiTitle}>
-          AI Trash Analysis {confidencePct ? `· ${confidencePct}` : ''}
-        </Text>
-      </View>
-      <View style={styles.aiMetaGrid}>
-        {data.ai_trash_category ? (
-          <Text style={styles.aiMetaItem}>
-            <Text style={styles.aiMetaLabel}>Category: </Text>
-            {data.ai_trash_category}
-          </Text>
+    <>
+      <SectionHeader
+        title="Trash Analysis"
+        right={confidencePct ? <Text style={styles.aiConfidence}>{confidencePct} match</Text> : undefined}
+      />
+      <GroupedSection>
+        {rows.map((row) => (
+          <GroupedRow key={row.label}>
+            <View style={styles.aiKvRow}>
+              <Text style={styles.aiKvLabel}>{row.label}</Text>
+              <Text style={styles.aiKvValue} numberOfLines={1}>
+                {row.value}
+              </Text>
+            </View>
+          </GroupedRow>
+        ))}
+        {data.ai_description ? (
+          <GroupedRow>
+            <View style={{ gap: 4 }}>
+              <Text style={styles.aiKvLabel}>Summary (estimated)</Text>
+              <Text style={styles.aiBody}>{data.ai_description}</Text>
+            </View>
+          </GroupedRow>
         ) : null}
-        {data.ai_waste_type ? (
-          <Text style={styles.aiMetaItem}>
-            <Text style={styles.aiMetaLabel}>Type: </Text>
-            {data.ai_waste_type}
-          </Text>
-        ) : null}
-        {data.ai_estimated_quantity ? (
-          <Text style={styles.aiMetaItem}>
-            <Text style={styles.aiMetaLabel}>Est. Qty: </Text>
-            {data.ai_estimated_quantity}
-          </Text>
-        ) : null}
-        {dims ? (
-          <Text style={styles.aiMetaItem}>
-            <Text style={styles.aiMetaLabel}>Est. Size: </Text>
-            {dims}
-          </Text>
-        ) : null}
-        {!compact && weight ? (
-          <Text style={styles.aiMetaItem}>
-            <Text style={styles.aiMetaLabel}>Est. Weight: </Text>
-            {weight}
-          </Text>
-        ) : null}
-      </View>
-      {!compact && data.ai_description ? (
-        <Text style={styles.aiBody}>{data.ai_description}</Text>
-      ) : null}
-      <Text style={styles.aiFootnote}>Visual estimates only — not physically measured.</Text>
-    </View>
+      </GroupedSection>
+    </>
   );
 }
 
@@ -1356,57 +1351,46 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: palette.accent
   },
-  aiBox: {
-    backgroundColor: palette.surfaceSubtle,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: palette.border,
-    padding: 12,
-    gap: 6
-  },
-  aiWarnBox: {
-    backgroundColor: '#FFFBEB',
-    borderColor: '#FDE68A'
-  },
-  aiHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6
-  },
   aiRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8
   },
-  aiTitle: {
-    fontSize: 13,
+  aiWarnTitle: {
+    fontSize: 14,
     fontWeight: '600',
-    color: palette.text
+    color: palette.warn
+  },
+  aiConfidence: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: palette.textTertiary
   },
   aiMuted: {
-    fontSize: 13,
+    fontSize: 14,
     color: palette.textSecondary
   },
-  aiMetaGrid: {
+  aiKvRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12
   },
-  aiMetaItem: {
+  aiKvLabel: {
     fontSize: 13,
-    color: palette.text
+    fontWeight: '500',
+    color: palette.textSecondary
   },
-  aiMetaLabel: {
-    color: palette.textSecondary,
-    fontWeight: '500'
+  aiKvValue: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: palette.text,
+    textAlign: 'right',
+    flexShrink: 1
   },
   aiBody: {
-    fontSize: 13,
-    color: palette.textSecondary,
-    lineHeight: 18
-  },
-  aiFootnote: {
-    fontSize: 11,
-    color: palette.textTertiary
+    fontSize: 14,
+    color: palette.text,
+    lineHeight: 20
   }
 });

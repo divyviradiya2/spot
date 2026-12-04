@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -17,7 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError } from '@/services/api';
-import { captureCurrentGps, haversineDistanceMeters } from '@/services/location';
+import { captureCurrentGps } from '@/services/location';
 import type { GpsCapture, WorkerTaskStatus } from '@/types';
 import {
   AiAnalysisSection,
@@ -49,8 +50,6 @@ export default function WorkerTaskWork() {
   const [status, setStatus] = useState<WorkerTaskStatus | null>(null);
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
   const [gps, setGps] = useState<GpsCapture | null>(null);
-  const [gpsLoading, setGpsLoading] = useState(false);
-  const [gpsError, setGpsError] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -79,63 +78,59 @@ export default function WorkerTaskWork() {
 
   async function startTask() {
     setBusy(true);
-    setError(null);
     try {
       await api.startTask(token, id as string);
       await load(false);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not start the task.');
+      Alert.alert('Could Not Start Task', e instanceof ApiError ? e.message : 'Could not start the task.');
     } finally {
       setBusy(false);
     }
   }
 
-  const refreshGps = useCallback(async () => {
-    setGpsLoading(true);
-    setGpsError(null);
-    const res = await captureCurrentGps();
-    if (res.ok) {
-      setGps(res.gps);
-    } else {
-      setGps(null);
-      setGpsError(res.message);
-    }
-    setGpsLoading(false);
-  }, []);
-
   function handlePhotoChange(nextPhoto: PickedPhoto | null) {
     setPhoto(nextPhoto);
     if (nextPhoto) {
-      void refreshGps();
+      void captureCurrentGps().then((res) => {
+        if (res.ok) setGps(res.gps);
+      });
     } else {
       setGps(null);
-      setGpsError(null);
     }
   }
 
   async function submit() {
     if (!photo) return;
-    if (status?.reported_latitude != null && status?.reported_longitude != null && !gps) {
-      setError('GPS location is required to verify you are within 10m of the cleaning spot.');
-      return;
-    }
     setBusy(true);
-    setError(null);
     try {
+      let currentGps = gps;
+      const needsGps = status?.reported_latitude != null && status?.reported_longitude != null;
+      const isStale =
+        !currentGps || Date.now() - new Date(currentGps.capturedAt).getTime() > 90_000;
+      if (needsGps && isStale) {
+        const res = await captureCurrentGps();
+        if (!res.ok) {
+          Alert.alert('Location Required', res.message);
+          setBusy(false);
+          return;
+        }
+        currentGps = res.gps;
+        setGps(res.gps);
+      }
+
       const imageUrl = await api.uploadImage(token, photo.uri, photo.mimeType);
       await api.submitWork(token, id as string, {
         imageUrl,
         description: note.trim() || undefined,
-        gps: gps ?? undefined
+        gps: currentGps ?? undefined
       });
       setPhoto(null);
       setGps(null);
-      setGpsError(null);
       setNote('');
       setSubmitModalOpen(false);
       await load(false);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not submit work.');
+      Alert.alert('Cannot Submit Work', e instanceof ApiError ? e.message : 'Could not submit work.');
     } finally {
       setBusy(false);
     }
@@ -227,9 +222,7 @@ export default function WorkerTaskWork() {
               </GroupedRow>
             </GroupedSection>
 
-            <View style={{ marginTop: 12 }}>
-              <AiAnalysisSection data={status} compact />
-            </View>
+            <AiAnalysisSection data={status} />
 
             {/* Submitted / Verified Cleaning Photo */}
             {(status.report_status === 'work_submitted' || status.report_status === 'completed') &&
@@ -266,13 +259,6 @@ export default function WorkerTaskWork() {
                   </GroupedRow>
                 </GroupedSection>
               </>
-            ) : null}
-
-            {error ? (
-              <View style={styles.errorBanner}>
-                <Ionicons name="alert-circle-outline" size={16} color={palette.danger} />
-                <Text style={styles.errorText}>{error}</Text>
-              </View>
             ) : null}
 
             <SectionHeader title="Progress Timeline" />
@@ -322,58 +308,6 @@ export default function WorkerTaskWork() {
 
                 <PhotoPicker photo={photo} onChange={handlePhotoChange} disabled={busy} />
 
-                {photo ? (
-                  <View style={styles.gpsBox}>
-                    <View style={styles.gpsHeader}>
-                      <Ionicons
-                        name="navigate-circle-outline"
-                        size={15}
-                        color={gpsError ? palette.danger : palette.accent}
-                      />
-                      <Text style={styles.gpsTitle}>
-                        {gpsLoading
-                          ? 'Capturing GPS (10m check)…'
-                          : gpsError
-                            ? 'GPS Required'
-                            : gps
-                              ? `GPS Captured (±${Math.round(gps.accuracyM)}m)`
-                              : 'Waiting for GPS'}
-                      </Text>
-                      {!gpsLoading ? (
-                        <Pressable onPress={refreshGps} hitSlop={8}>
-                          <Text style={styles.gpsRetry}>Retry GPS</Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                    {gpsError ? <Text style={styles.gpsError}>{gpsError}</Text> : null}
-                    {!gpsError &&
-                    gps &&
-                    status.reported_latitude != null &&
-                    status.reported_longitude != null ? (
-                      (() => {
-                        const dist = haversineDistanceMeters(
-                          gps.latitude,
-                          gps.longitude,
-                          Number(status.reported_latitude),
-                          Number(status.reported_longitude)
-                        );
-                        return (
-                          <Text
-                            style={[
-                              styles.gpsHint,
-                              dist > 10 && { color: palette.warn }
-                            ]}
-                          >
-                            {dist <= 10
-                              ? `Within 10m verification radius (${Math.round(dist)}m)`
-                              : `Outside 10m radius (${Math.round(dist)}m away). Move closer and retry GPS.`}
-                          </Text>
-                        );
-                      })()
-                    ) : null}
-                  </View>
-                ) : null}
-
                 <TextInput
                   style={styles.sheetInput}
                   placeholder="Optional note about the completed cleaning…"
@@ -385,13 +319,6 @@ export default function WorkerTaskWork() {
                   textAlignVertical="top"
                   editable={!busy}
                 />
-
-                {error ? (
-                  <View style={styles.errorBanner}>
-                    <Ionicons name="alert-circle-outline" size={16} color={palette.danger} />
-                    <Text style={styles.errorText}>{error}</Text>
-                  </View>
-                ) : null}
 
                 <View style={{ marginTop: 14 }}>
                   <PrimaryButton

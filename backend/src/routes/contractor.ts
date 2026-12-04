@@ -146,15 +146,12 @@ contractorRouter.get('/exports/preview', async (req: Request, res: Response, nex
       period.startUtc,
       period.endExclusiveUtc
     );
-    const byStatus: Record<string, number> = {};
-    for (const r of rows) {
-      const s = String(r.status);
-      byStatus[s] = (byStatus[s] ?? 0) + 1;
-    }
+    const analytics = exportService.computeExportAnalytics(rows);
     res.json({
       period: { preset: period.preset, startDate: period.startDate, endDate: period.endDate },
-      total: rows.length,
-      byStatus,
+      total: analytics.total,
+      byStatus: analytics.byStatus,
+      analytics,
       reports: rows.slice(0, 25)
     });
   } catch (err) {
