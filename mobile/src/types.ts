@@ -230,8 +230,12 @@ export interface ExportPreview {
     avgApprovalMinutes: number | null;
     avgResolutionMinutes: number | null;
     totalWorkRejections: number;
+    aiAnalyzedCount: number;
+    manualReviewCount: number;
     totalWeightMinKg: number;
     totalWeightMaxKg: number;
+    wasteTypes: Record<string, number>;
+    topCategories: Array<{ category: string; count: number }>;
     locationStats: Array<{
       locationName: string;
       total: number;
@@ -239,12 +243,18 @@ export interface ExportPreview {
       active: number;
       rejected: number;
       completionRatePct: number;
+      weightMinKg: number;
+      weightMaxKg: number;
     }>;
     workerStats: Array<{
       workerName: string;
       assigned: number;
       completed: number;
+      active: number;
       workRejections: number;
+      avgCleaningMinutes: number | null;
+      weightMinKg: number;
+      weightMaxKg: number;
     }>;
   };
   reports: Array<{

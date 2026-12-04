@@ -59,6 +59,19 @@ function formatDuration(mins: number | null | undefined): string {
   return remH > 0 ? `${days}d ${remH}h` : `${days}d`;
 }
 
+function formatWasteMix(wasteTypes?: Record<string, number>): string {
+  if (!wasteTypes || Object.keys(wasteTypes).length === 0) return 'None in period';
+  const labels: Record<string, string> = {
+    dry: 'Dry',
+    wet: 'Wet',
+    mixed: 'Mixed',
+    unknown: 'Unspecified'
+  };
+  return Object.entries(wasteTypes)
+    .map(([k, v]) => `${labels[k] ?? k}: ${v}`)
+    .join(' · ');
+}
+
 export default function ContractorExportsScreen() {
   const { auth } = useAuth();
   const insets = useSafeAreaInsets();
@@ -199,7 +212,7 @@ export default function ContractorExportsScreen() {
           />
         ) : (
           <>
-            {/* 2x2 KPI Grid */}
+            {/* 2x2 KPI Grid (matches PDF) */}
             <View style={styles.kpiGrid}>
               <View style={styles.kpiCard}>
                 <Text style={styles.kpiLabel}>Total Reports</Text>
@@ -227,6 +240,54 @@ export default function ContractorExportsScreen() {
               </View>
             </View>
 
+            {/* Performance, SLA & Quality Summary (matches PDF) */}
+            {analytics ? (
+              <>
+                <SectionHeader title="Performance, SLA & Quality" />
+                <GroupedSection>
+                  <GroupedRow>
+                    <View style={styles.kvRow}>
+                      <Text style={styles.kvLabel}>Active Pipeline</Text>
+                      <Text style={styles.kvCount}>{analytics.active}</Text>
+                    </View>
+                  </GroupedRow>
+                  <GroupedRow>
+                    <View style={styles.kvRow}>
+                      <Text style={styles.kvLabel}>Rejected Reports</Text>
+                      <Text style={styles.kvCount}>{analytics.rejected}</Text>
+                    </View>
+                  </GroupedRow>
+                  <GroupedRow>
+                    <View style={styles.kvRow}>
+                      <Text style={styles.kvLabel}>Avg Approval Time</Text>
+                      <Text style={styles.kvCount}>{formatDuration(analytics.avgApprovalMinutes)}</Text>
+                    </View>
+                  </GroupedRow>
+                  <GroupedRow>
+                    <View style={styles.kvRow}>
+                      <Text style={styles.kvLabel}>Work Rework / Rejections</Text>
+                      <Text style={styles.kvCount}>{analytics.totalWorkRejections}</Text>
+                    </View>
+                  </GroupedRow>
+                  <GroupedRow>
+                    <View style={styles.kvRow}>
+                      <Text style={styles.kvLabel}>AI Coverage</Text>
+                      <Text style={styles.kvCount}>
+                        {analytics.aiAnalyzedCount} auto · {analytics.manualReviewCount} manual
+                      </Text>
+                    </View>
+                  </GroupedRow>
+                  <GroupedRow>
+                    <View style={styles.kvRow}>
+                      <Text style={styles.kvLabel}>Waste Mix</Text>
+                      <Text style={styles.kvCount}>{formatWasteMix(analytics.wasteTypes)}</Text>
+                    </View>
+                  </GroupedRow>
+                </GroupedSection>
+              </>
+            ) : null}
+
+            {/* Status Breakdown */}
             {activeStatuses.length > 0 ? (
               <>
                 <SectionHeader title="Status Breakdown" />
@@ -243,11 +304,12 @@ export default function ContractorExportsScreen() {
               </>
             ) : null}
 
+            {/* Location Hotspots (matches PDF) */}
             {analytics?.locationStats?.length ? (
               <>
-                <SectionHeader title="Top Locations" />
+                <SectionHeader title="Location Hotspots" />
                 <GroupedSection>
-                  {analytics.locationStats.slice(0, 6).map((loc) => (
+                  {analytics.locationStats.map((loc) => (
                     <GroupedRow key={loc.locationName}>
                       <View style={styles.kvRow}>
                         <View style={{ flex: 1, gap: 2 }}>
@@ -255,7 +317,7 @@ export default function ContractorExportsScreen() {
                             {loc.locationName}
                           </Text>
                           <Text style={styles.rowSub}>
-                            {loc.completed} verified · {loc.active} active · {loc.rejected} rejected
+                            {loc.completed} verified · {loc.active} active · {loc.rejected} rejected · {loc.completionRatePct}%
                           </Text>
                         </View>
                         <Text style={styles.kvCount}>{loc.total}</Text>
@@ -266,9 +328,10 @@ export default function ContractorExportsScreen() {
               </>
             ) : null}
 
+            {/* Worker Performance & Billing Summary (matches PDF) */}
             {analytics?.workerStats?.length ? (
               <>
-                <SectionHeader title="Worker Billing Summary" />
+                <SectionHeader title="Worker Performance & Billing" />
                 <GroupedSection>
                   {analytics.workerStats.map((w) => (
                     <GroupedRow key={w.workerName}>
@@ -278,10 +341,28 @@ export default function ContractorExportsScreen() {
                             {w.workerName}
                           </Text>
                           <Text style={styles.rowSub}>
-                            {w.assigned} assigned · {w.workRejections} rework
+                            {w.assigned} assigned · {w.workRejections} rework · Avg {formatDuration(w.avgCleaningMinutes)}
+                            {w.weightMaxKg > 0 ? ` · ${w.weightMinKg}–${w.weightMaxKg} kg` : ''}
                           </Text>
                         </View>
                         <Text style={styles.kvCount}>{w.completed} verified</Text>
+                      </View>
+                    </GroupedRow>
+                  ))}
+                </GroupedSection>
+              </>
+            ) : null}
+
+            {/* Trash Categories Breakdown (matches PDF) */}
+            {analytics?.topCategories?.length ? (
+              <>
+                <SectionHeader title="Trash Categories" />
+                <GroupedSection>
+                  {analytics.topCategories.map((c) => (
+                    <GroupedRow key={c.category}>
+                      <View style={styles.kvRow}>
+                        <Text style={styles.kvLabel}>{c.category}</Text>
+                        <Text style={styles.kvCount}>{c.count}</Text>
                       </View>
                     </GroupedRow>
                   ))}
@@ -373,7 +454,8 @@ const styles = StyleSheet.create({
   kpiLabel: { fontSize: 12, fontWeight: '500', color: palette.textSecondary },
   kpiValue: { fontSize: 18, fontWeight: '700', color: palette.text, letterSpacing: -0.3 },
   kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  kvCount: { fontSize: 14, fontWeight: '600', color: palette.text },
+  kvLabel: { fontSize: 14, color: palette.textSecondary },
+  kvCount: { fontSize: 14, fontWeight: '600', color: palette.text, flexShrink: 1, textAlign: 'right' },
   rowTitle: { fontSize: 15, fontWeight: '600', color: palette.text },
   rowSub: { fontSize: 12, color: palette.textSecondary },
   floatingBar: {

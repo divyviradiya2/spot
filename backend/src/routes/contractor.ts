@@ -167,7 +167,7 @@ contractorRouter.get('/exports/csv', async (req: Request, res: Response, next: N
       period.startUtc,
       period.endExclusiveUtc
     );
-    const csv = exportService.buildReportsCsv(rows);
+    const csv = exportService.buildReportsCsv(rows, period);
     const filename = `spot-reports-${period.startDate}-to-${period.endDate}.csv`;
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

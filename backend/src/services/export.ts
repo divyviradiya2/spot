@@ -540,7 +540,112 @@ function formatAiStatusLabel(status: unknown, manualRequired: unknown): string {
   }
 }
 
-export function buildReportsCsv(rows: Row[]): string {
+export function buildReportsCsv(
+  rows: Row[],
+  period?: { startDate: string; endDate: string }
+): string {
+  const analytics = computeExportAnalytics(rows);
+  const lines: string[] = [];
+  const pushRow = (cells: unknown[]) => lines.push(cells.map(escapeCsvCell).join(','));
+
+  // Section 1: Executive & Billing Summary
+  pushRow(['spot — Campus Cleaning Operations & Billing Report']);
+  if (period) {
+    pushRow(['Reporting Period (Asia/Kolkata)', `${period.startDate} to ${period.endDate}`]);
+  }
+  pushRow(['Generated At (IST)', formatIstDateTime(new Date())]);
+  pushRow([]);
+  pushRow(['EXECUTIVE & SLA SUMMARY', 'VALUE']);
+  pushRow(['Total Reports', analytics.total]);
+  pushRow(['Verified / Billed Reports', analytics.completed]);
+  pushRow(['Completion Rate', `${analytics.completionRatePct}%`]);
+  pushRow(['Active Pipeline Reports', analytics.active]);
+  pushRow(['Rejected Reports', analytics.rejected]);
+  pushRow(['Avg Contractor Approval Time', formatDurationMinutes(analytics.avgApprovalMinutes)]);
+  pushRow(['Avg Resolution Time', formatDurationMinutes(analytics.avgResolutionMinutes)]);
+  pushRow(['Total Work Rework / Rejections', analytics.totalWorkRejections]);
+  pushRow([
+    'Estimated Total Waste Weight',
+    analytics.totalWeightMaxKg > 0
+      ? `${analytics.totalWeightMinKg}-${analytics.totalWeightMaxKg} kg`
+      : 'N/A'
+  ]);
+  pushRow(['AI Auto-Classified Reports', analytics.aiAnalyzedCount]);
+  pushRow(['Manual Review Required', analytics.manualReviewCount]);
+  pushRow([
+    'Waste Type Mix',
+    Object.keys(analytics.wasteTypes).length > 0
+      ? Object.entries(analytics.wasteTypes)
+          .map(([k, v]) => `${formatWasteTypeLabel(k)}: ${v}`)
+          .join(' | ')
+      : 'N/A'
+  ]);
+
+  // Section 2: Location Hotspots
+  if (analytics.locationStats.length > 0) {
+    pushRow([]);
+    pushRow(['LOCATION HOTSPOTS (MOST REPORTED AREAS)']);
+    pushRow([
+      'Location',
+      'Total Reports',
+      'Verified',
+      'Active',
+      'Rejected',
+      'Completion Rate',
+      'Est. Weight Range (kg)'
+    ]);
+    for (const l of analytics.locationStats) {
+      pushRow([
+        l.locationName,
+        l.total,
+        l.completed,
+        l.active,
+        l.rejected,
+        `${l.completionRatePct}%`,
+        l.weightMaxKg > 0 ? `${l.weightMinKg}-${l.weightMaxKg}` : ''
+      ]);
+    }
+  }
+
+  // Section 3: Worker Performance & Billing
+  if (analytics.workerStats.length > 0) {
+    pushRow([]);
+    pushRow(['WORKER PERFORMANCE & BILLING SUMMARY']);
+    pushRow([
+      'Worker',
+      'Assigned',
+      'Verified',
+      'Active',
+      'Work Rework',
+      'Avg Cleaning Time',
+      'Est. Weight Cleared (kg)'
+    ]);
+    for (const w of analytics.workerStats) {
+      pushRow([
+        w.workerName,
+        w.assigned,
+        w.completed,
+        w.active,
+        w.workRejections,
+        formatDurationMinutes(w.avgCleaningMinutes),
+        w.weightMaxKg > 0 ? `${w.weightMinKg}-${w.weightMaxKg}` : ''
+      ]);
+    }
+  }
+
+  // Section 4: Trash Categories
+  if (analytics.topCategories.length > 0) {
+    pushRow([]);
+    pushRow(['TRASH CATEGORIES BREAKDOWN']);
+    pushRow(['Category', 'Reports']);
+    for (const c of analytics.topCategories) {
+      pushRow([c.category, c.count]);
+    }
+  }
+
+  // Section 5: Detailed Report Records
+  pushRow([]);
+  pushRow(['DETAILED REPORT RECORDS']);
   const headers = [
     'Report ID',
     'Student Name',
@@ -557,6 +662,8 @@ export function buildReportsCsv(rows: Row[]): string {
     'Contractor',
     'Work Rework Count',
     'Reported GPS',
+    'GPS Accuracy (m)',
+    'AI Analysis Status',
     'AI Trash Detected',
     'Trash Category',
     'Waste Type',
@@ -565,16 +672,14 @@ export function buildReportsCsv(rows: Row[]): string {
     'Estimated Quantity',
     'AI Confidence %',
     'AI Description',
-    'Manual Review Status',
+    'Manual Review Reason',
     'Original Complaint Image',
     'Cleaning Completion Image'
   ];
 
-  const lines = [headers.map(escapeCsvCell).join(',')];
+  pushRow(headers);
   for (const r of rows) {
-    const manualStatus = r.ai_manual_review_required
-      ? `Required (${r.ai_manual_review_reason ?? r.ai_analysis_status})`
-      : String(r.ai_analysis_status ?? 'not_run');
+    const aiStatus = formatAiStatusLabel(r.ai_analysis_status, r.ai_manual_review_required);
     const trashDetected =
       r.ai_trash_detected === true ? 'Yes' : r.ai_trash_detected === false ? 'No' : 'Pending / N/A';
     const gpsCoords =
@@ -584,38 +689,36 @@ export function buildReportsCsv(rows: Row[]): string {
     const confPct =
       r.ai_confidence != null ? `${Math.round(Number(r.ai_confidence) * 100)}%` : '';
 
-    lines.push(
-      [
-        r.id,
-        r.student_name,
-        r.location_name,
-        r.description,
-        formatIstDateTime(r.submitted_at),
-        formatIstDateTime(r.approved_at),
-        formatIstDateTime(r.assigned_at),
-        formatIstDateTime(r.started_at),
-        formatIstDateTime(r.work_submitted_at),
-        formatIstDateTime(r.completed_at),
-        formatStatusLabel(r.status),
-        r.worker_name ?? '',
-        r.contractor_name ?? '',
-        Number(r.work_rejection_count ?? 0),
-        gpsCoords,
-        trashDetected,
-        r.ai_trash_category ?? '',
-        formatWasteTypeLabel(r.ai_waste_type),
-        formatDimensions(r),
-        formatWeight(r),
-        r.ai_estimated_quantity ?? '',
-        confPct,
-        r.ai_description ?? '',
-        manualStatus,
-        r.complaint_image_url ?? '',
-        r.completion_image_url ?? ''
-      ]
-        .map(escapeCsvCell)
-        .join(',')
-    );
+    pushRow([
+      r.id,
+      r.student_name,
+      r.location_name,
+      r.description,
+      formatIstDateTime(r.submitted_at),
+      formatIstDateTime(r.approved_at),
+      formatIstDateTime(r.assigned_at),
+      formatIstDateTime(r.started_at),
+      formatIstDateTime(r.work_submitted_at),
+      formatIstDateTime(r.completed_at),
+      formatStatusLabel(r.status),
+      r.worker_name ?? '',
+      r.contractor_name ?? '',
+      Number(r.work_rejection_count ?? 0),
+      gpsCoords,
+      r.gps_accuracy_m != null ? Math.round(Number(r.gps_accuracy_m)) : '',
+      aiStatus,
+      trashDetected,
+      r.ai_trash_category ?? '',
+      formatWasteTypeLabel(r.ai_waste_type),
+      formatDimensions(r),
+      formatWeight(r),
+      r.ai_estimated_quantity ?? '',
+      confPct,
+      r.ai_description ?? '',
+      r.ai_manual_review_reason ?? '',
+      r.complaint_image_url ?? '',
+      r.completion_image_url ?? ''
+    ]);
   }
   return '\uFEFF' + lines.join('\r\n');
 }
