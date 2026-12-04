@@ -623,7 +623,7 @@ export function buildReportsCsv(rows: Row[]): string {
 const LEFT = 40;
 const PAGE_WIDTH = 595.28; // A4
 const CONTENT_WIDTH = PAGE_WIDTH - LEFT * 2; // 515.28
-const PAGE_BOTTOM = 785;
+const PAGE_BOTTOM = 775;
 
 function ensureSpace(doc: PDFKit.PDFDocument, neededHeight: number) {
   if (doc.y + neededHeight > PAGE_BOTTOM) {
@@ -866,7 +866,7 @@ export async function buildReportsPdf(
     } else {
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
-        ensureSpace(doc, 132);
+        ensureSpace(doc, 105);
 
         const cardTop = doc.y;
         const headerH = 22;
@@ -1001,10 +1001,12 @@ export async function buildReportsPdf(
       }
     }
 
-    // 8. Stamp Page Numbers on every page
+    // 8. Stamp Page Numbers on every page (disable bottom margin temporarily so footer never spawns extra pages)
     const range = doc.bufferedPageRange();
     for (let i = range.start; i < range.start + range.count; i++) {
       doc.switchToPage(i);
+      const prevBottom = doc.page.margins.bottom;
+      doc.page.margins.bottom = 0;
       doc
         .font('Helvetica')
         .fontSize(8)
@@ -1015,6 +1017,7 @@ export async function buildReportsPdf(
           805,
           { width: CONTENT_WIDTH, align: 'center', lineBreak: false }
         );
+      doc.page.margins.bottom = prevBottom;
     }
 
     doc.end();
