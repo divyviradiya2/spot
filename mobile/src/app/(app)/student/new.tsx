@@ -15,7 +15,8 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError } from '@/services/api';
-import type { Location } from '@/types';
+import { captureCurrentGps, haversineDistanceMeters } from '@/services/location';
+import type { GpsCapture, Location } from '@/types';
 import {
   ErrorView,
   GroupedRow,
@@ -49,6 +50,9 @@ export default function NewReportScreen() {
   const [containerHeight, setContainerHeight] = useState(600);
   const [description, setDescription] = useState('');
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
+  const [gps, setGps] = useState<GpsCapture | null>(null);
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -70,7 +74,43 @@ export default function NewReportScreen() {
 
   const selectedLocation = locations?.find((l) => l.id === locationId) ?? null;
   const trimmedDesc = description.trim();
-  const canSubmit = Boolean(photo && locationId && trimmedDesc.length >= 5 && !submitting);
+
+  const distanceM =
+    gps && selectedLocation?.latitude != null && selectedLocation?.longitude != null
+      ? haversineDistanceMeters(
+          gps.latitude,
+          gps.longitude,
+          Number(selectedLocation.latitude),
+          Number(selectedLocation.longitude)
+        )
+      : null;
+  const allowedRadiusM = selectedLocation?.allowed_radius_m ?? 50;
+  const canSubmit = Boolean(
+    photo && locationId && trimmedDesc.length >= 5 && gps && !gpsLoading && !submitting
+  );
+
+  const refreshGps = useCallback(async () => {
+    setGpsLoading(true);
+    setGpsError(null);
+    const res = await captureCurrentGps();
+    if (res.ok) {
+      setGps(res.gps);
+    } else {
+      setGps(null);
+      setGpsError(res.message);
+    }
+    setGpsLoading(false);
+  }, []);
+
+  function handlePhotoChange(nextPhoto: PickedPhoto | null) {
+    setPhoto(nextPhoto);
+    if (nextPhoto) {
+      void refreshGps();
+    } else {
+      setGps(null);
+      setGpsError(null);
+    }
+  }
 
   function openDropdown() {
     if (submitting || !locations?.length) return;
@@ -86,7 +126,7 @@ export default function NewReportScreen() {
   }
 
   async function onSubmit() {
-    if (!photo || !locationId || trimmedDesc.length < 5) return;
+    if (!photo || !locationId || trimmedDesc.length < 5 || !gps) return;
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -94,7 +134,8 @@ export default function NewReportScreen() {
       await api.createReport(token, {
         locationId,
         description: trimmedDesc,
-        imageUrl
+        imageUrl,
+        gps
       });
       router.replace('/(app)/student/home');
     } catch (e) {
@@ -176,7 +217,57 @@ export default function NewReportScreen() {
                 )}
 
                 <SectionHeader title="Photo of Issue" />
-                <PhotoPicker photo={photo} onChange={setPhoto} disabled={submitting} />
+                <PhotoPicker photo={photo} onChange={handlePhotoChange} disabled={submitting} />
+
+                {photo ? (
+                  <View style={styles.gpsCard}>
+                    <View style={styles.gpsHeader}>
+                      <Ionicons
+                        name={gpsError ? 'location-outline' : 'navigate-circle-outline'}
+                        size={16}
+                        color={
+                          gpsError
+                            ? palette.danger
+                            : distanceM !== null && distanceM > allowedRadiusM
+                              ? palette.warn
+                              : palette.accent
+                        }
+                      />
+                      <Text style={styles.gpsTitle}>
+                        {gpsLoading
+                          ? 'Capturing GPS location…'
+                          : gpsError
+                            ? 'GPS Verification Needed'
+                            : gps
+                              ? `GPS Captured (±${Math.round(gps.accuracyM)}m)`
+                              : 'Waiting for GPS'}
+                      </Text>
+                      {!gpsLoading ? (
+                        <Pressable onPress={refreshGps} hitSlop={8}>
+                          <Text style={styles.gpsRetry}>Retry GPS</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                    {gpsError ? <Text style={styles.gpsSubError}>{gpsError}</Text> : null}
+                    {!gpsError && gps && distanceM !== null ? (
+                      <Text
+                        style={[
+                          styles.gpsSub,
+                          distanceM > allowedRadiusM && { color: palette.warn }
+                        ]}
+                      >
+                        {distanceM <= allowedRadiusM
+                          ? `Within permitted area (${Math.round(distanceM)}m / ${allowedRadiusM}m)`
+                          : `Outside permitted area (${Math.round(distanceM)}m away, limit ${allowedRadiusM}m)`}
+                      </Text>
+                    ) : null}
+                    {!gpsError && gps && selectedLocation && selectedLocation.latitude == null ? (
+                      <Text style={[styles.gpsSub, { color: palette.warn }]}>
+                        This location has no coordinates configured yet.
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
 
                 <SectionHeader
                   title="Description"
@@ -330,6 +421,21 @@ const styles = StyleSheet.create({
     marginLeft: 14
   },
   charHint: { fontSize: 12, color: palette.warn },
+  gpsCard: {
+    marginTop: 10,
+    backgroundColor: palette.surface,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.border,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 4
+  },
+  gpsHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  gpsTitle: { flex: 1, fontSize: 13, fontWeight: '600', color: palette.text },
+  gpsRetry: { fontSize: 13, fontWeight: '600', color: palette.accent },
+  gpsSub: { fontSize: 12, color: palette.textSecondary, paddingLeft: 22 },
+  gpsSubError: { fontSize: 12, color: palette.danger, paddingLeft: 22 },
   textAreaWrap: {
     backgroundColor: palette.surface,
     borderRadius: 12,

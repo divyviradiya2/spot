@@ -18,7 +18,8 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { resolveImageUrl } from '@/services/api';
-import type { LifecycleTimestamps, ReportStatus } from '@/types';
+import { openDirections } from '@/services/location';
+import type { AiMetadata, LifecycleTimestamps, ReportStatus } from '@/types';
 
 /* Restrained Apple / Linear neutral palette */
 export const palette = {
@@ -703,6 +704,7 @@ export function ImageViewerModal({
   visible: boolean;
   onClose: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const translateX = useSharedValue(0);
@@ -784,9 +786,14 @@ export function ImageViewerModal({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose}>
       <GestureHandlerRootView style={styles.modalBackdrop}>
-        <StatusBar barStyle="light-content" />
-        <Pressable style={styles.modalClose} onPress={handleClose} hitSlop={12}>
-          <Ionicons name="close" size={24} color="#FFFFFF" />
+        <StatusBar barStyle="dark-content" />
+        <Pressable
+          style={[styles.modalClose, { top: Math.max(insets.top + 12, 20) }]}
+          onPress={handleClose}
+          hitSlop={12}
+          accessibilityLabel="Close image preview"
+        >
+          <Ionicons name="close" size={22} color={palette.text} />
         </Pressable>
         <GestureDetector gesture={composed}>
           <Animated.View style={[styles.modalImageWrap, animatedStyle]}>
@@ -863,6 +870,129 @@ export function ZoomableImage({
 
       <ImageViewerModal uri={resolved} visible={open} onClose={() => setOpen(false)} />
     </>
+  );
+}
+
+export function DirectionsButton({
+  latitude,
+  longitude,
+  label
+}: {
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  label?: string;
+}) {
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  if (latitude == null || longitude == null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return null;
+  }
+
+  return (
+    <Pressable
+      onPress={() => openDirections(lat, lng, label)}
+      style={({ pressed }) => [styles.directionsBtn, pressed && { opacity: 0.7 }]}
+    >
+      <Ionicons name="navigate-outline" size={15} color={palette.accent} />
+      <Text style={styles.directionsBtnText}>Get Directions</Text>
+    </Pressable>
+  );
+}
+
+export function AiAnalysisSection({
+  data,
+  compact = false
+}: {
+  data: AiMetadata;
+  compact?: boolean;
+}) {
+  const status = data.ai_analysis_status ?? 'not_run';
+  if (status === 'not_run') return null;
+
+  if (status === 'processing') {
+    return (
+      <View style={styles.aiBox}>
+        <View style={styles.aiRow}>
+          <ActivityIndicator size="small" color={palette.accent} />
+          <Text style={styles.aiMuted}>Analyzing photo for trash...</Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (status === 'manual_review' || status === 'failed' || data.ai_manual_review_required) {
+    return (
+      <View style={[styles.aiBox, styles.aiWarnBox]}>
+        <View style={styles.aiHeaderRow}>
+          <Ionicons name="eye-outline" size={15} color={palette.warn} />
+          <Text style={[styles.aiTitle, { color: palette.warn }]}>Manual Review Required</Text>
+        </View>
+        <Text style={styles.aiBody}>
+          {data.ai_manual_review_reason ||
+            'AI could not confidently identify trash. Original photo is preserved for contractor review.'}
+        </Text>
+      </View>
+    );
+  }
+
+  const dims =
+    data.ai_dim_length_cm != null || data.ai_dim_width_cm != null || data.ai_dim_height_cm != null
+      ? `${data.ai_dim_length_cm ?? '?'} × ${data.ai_dim_width_cm ?? '?'} × ${data.ai_dim_height_cm ?? '?'} cm`
+      : null;
+  const weight =
+    data.ai_weight_min_kg != null && data.ai_weight_max_kg != null
+      ? `${data.ai_weight_min_kg}–${data.ai_weight_max_kg} kg`
+      : data.ai_weight_min_kg != null
+        ? `${data.ai_weight_min_kg} kg`
+        : null;
+  const confidencePct =
+    data.ai_confidence != null ? `${Math.round(Number(data.ai_confidence) * 100)}%` : null;
+
+  return (
+    <View style={styles.aiBox}>
+      <View style={styles.aiHeaderRow}>
+        <Ionicons name="sparkles-outline" size={14} color={palette.accent} />
+        <Text style={styles.aiTitle}>
+          AI Trash Analysis {confidencePct ? `· ${confidencePct}` : ''}
+        </Text>
+      </View>
+      <View style={styles.aiMetaGrid}>
+        {data.ai_trash_category ? (
+          <Text style={styles.aiMetaItem}>
+            <Text style={styles.aiMetaLabel}>Category: </Text>
+            {data.ai_trash_category}
+          </Text>
+        ) : null}
+        {data.ai_waste_type ? (
+          <Text style={styles.aiMetaItem}>
+            <Text style={styles.aiMetaLabel}>Type: </Text>
+            {data.ai_waste_type}
+          </Text>
+        ) : null}
+        {data.ai_estimated_quantity ? (
+          <Text style={styles.aiMetaItem}>
+            <Text style={styles.aiMetaLabel}>Est. Qty: </Text>
+            {data.ai_estimated_quantity}
+          </Text>
+        ) : null}
+        {dims ? (
+          <Text style={styles.aiMetaItem}>
+            <Text style={styles.aiMetaLabel}>Est. Size: </Text>
+            {dims}
+          </Text>
+        ) : null}
+        {!compact && weight ? (
+          <Text style={styles.aiMetaItem}>
+            <Text style={styles.aiMetaLabel}>Est. Weight: </Text>
+            {weight}
+          </Text>
+        ) : null}
+      </View>
+      {!compact && data.ai_description ? (
+        <Text style={styles.aiBody}>{data.ai_description}</Text>
+      ) : null}
+      <Text style={styles.aiFootnote}>Visual estimates only — not physically measured.</Text>
+    </View>
   );
 }
 
@@ -1180,21 +1310,27 @@ const styles = StyleSheet.create({
   imageCaption: { fontSize: 12, color: palette.textSecondary, marginTop: 6 },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: palette.canvas,
     justifyContent: 'center',
     alignItems: 'center'
   },
   modalClose: {
     position: 'absolute',
-    top: 48,
-    right: 20,
+    right: 16,
     zIndex: 10,
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: palette.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.borderStrong,
     alignItems: 'center',
-    justifyContent: 'center'
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2
   },
   modalImageWrap: {
     width: '100%',
@@ -1203,10 +1339,74 @@ const styles = StyleSheet.create({
     alignItems: 'center'
   },
   modalImage: { width: '100%', height: '100%' },
-  modalHint: {
-    position: 'absolute',
-    bottom: 36,
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.65)'
+  directionsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: palette.accentSoft,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#BFDBFE'
+  },
+  directionsBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: palette.accent
+  },
+  aiBox: {
+    backgroundColor: palette.surfaceSubtle,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.border,
+    padding: 12,
+    gap: 6
+  },
+  aiWarnBox: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A'
+  },
+  aiHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6
+  },
+  aiRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8
+  },
+  aiTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: palette.text
+  },
+  aiMuted: {
+    fontSize: 13,
+    color: palette.textSecondary
+  },
+  aiMetaGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10
+  },
+  aiMetaItem: {
+    fontSize: 13,
+    color: palette.text
+  },
+  aiMetaLabel: {
+    color: palette.textSecondary,
+    fontWeight: '500'
+  },
+  aiBody: {
+    fontSize: 13,
+    color: palette.textSecondary,
+    lineHeight: 18
+  },
+  aiFootnote: {
+    fontSize: 11,
+    color: palette.textTertiary
   }
 });

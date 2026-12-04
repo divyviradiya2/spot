@@ -32,11 +32,12 @@ import {
   useHeaderInset
 } from '@/components/ui';
 
-type FilterValue = 'all' | ReportStatus | 'work_rejected';
+type FilterValue = 'all' | ReportStatus | 'work_rejected' | 'manual_review';
 
 const CONTRACTOR_FILTERS: { value: FilterValue; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'pending', label: 'Reported' },
+  { value: 'manual_review', label: 'Manual Review' },
   { value: 'approved', label: 'Approved' },
   { value: 'assigned', label: 'Assigned' },
   { value: 'in_progress', label: 'Cleaning Started' },
@@ -81,10 +82,13 @@ export default function ContractorHome() {
 
   const counts = useMemo(() => {
     if (!tasks) return {};
-    const map: Partial<Record<FilterValue, number>> = { all: tasks.length };
+    const map: Partial<Record<FilterValue, number>> = { all: tasks.length, manual_review: 0 };
     for (const t of tasks) {
       const key = getDisplayStatus(t.status, t.latest_submission_status) as FilterValue;
       map[key] = (map[key] ?? 0) + 1;
+      if (t.ai_manual_review_required) {
+        map.manual_review = (map.manual_review ?? 0) + 1;
+      }
     }
     return map;
   }, [tasks]);
@@ -92,6 +96,7 @@ export default function ContractorHome() {
   const filteredTasks = useMemo(() => {
     if (!tasks) return [];
     if (filter === 'all') return tasks;
+    if (filter === 'manual_review') return tasks.filter((t) => Boolean(t.ai_manual_review_required));
     return tasks.filter((t) => getDisplayStatus(t.status, t.latest_submission_status) === filter);
   }, [tasks, filter]);
 
@@ -100,10 +105,27 @@ export default function ContractorHome() {
       title="Reports"
       subtitle={auth?.user.name}
       right={
-        <Pressable onPress={signOut} hitSlop={8} style={styles.signOutBtn}>
-          <Ionicons name="log-out-outline" size={18} color={palette.textSecondary} />
-          <Text style={styles.signOutText}>Sign out</Text>
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={() => router.push('/(app)/contractor/locations' as never)}
+            hitSlop={8}
+            style={styles.iconActionBtn}
+            accessibilityLabel="Manage Locations"
+          >
+            <Ionicons name="location-outline" size={18} color={palette.textSecondary} />
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/(app)/contractor/exports' as never)}
+            hitSlop={8}
+            style={styles.iconActionBtn}
+            accessibilityLabel="Export Reports"
+          >
+            <Ionicons name="download-outline" size={18} color={palette.textSecondary} />
+          </Pressable>
+          <Pressable onPress={signOut} hitSlop={8} style={styles.signOutBtn}>
+            <Ionicons name="log-out-outline" size={18} color={palette.textSecondary} />
+          </Pressable>
+        </View>
       }
     >
       <ScrollView
@@ -207,7 +229,18 @@ export default function ContractorHome() {
 }
 
 const styles = StyleSheet.create({
-  signOutBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  iconActionBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: palette.surfaceSubtle,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.border
+  },
+  signOutBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 2 },
   signOutText: { fontSize: 13, fontWeight: '500', color: palette.textSecondary },
   content: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 24 },
   rowInner: { flexDirection: 'row', alignItems: 'center', gap: 12 },

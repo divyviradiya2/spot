@@ -1,23 +1,29 @@
 {
   "expo": {
-    "name": "Campus Clean",
-    "slug": "campus-clean",
+    "name": "spot",
+    "slug": "spot",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "campusclean",
+    "scheme": "spot",
     "userInterfaceStyle": "light",
     "backgroundColor": "#F2F2F7",
     "primaryColor": "#007AFF",
     "android": {
-      "package": "com.campus.clean",
-      "permissions": ["CAMERA", "INTERNET"],
+      "package": "com.spot.app",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
+      ],
       "adaptiveIcon": {
-        "backgroundColor": "#FFFFFF",
+        "backgroundColor": "#007AFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "versionCode": 2
     },
     "plugins": [
       "expo-router",
@@ -26,20 +32,39 @@
         {
           "backgroundColor": "#F2F2F7",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 120,
+          "resizeMode": "contain"
         }
       ],
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Allow Campus Clean to access your camera to photograph cleaning issues and completed work.",
-          "photosPermission": "Allow Campus Clean to access your photo library to attach cleaning photos.",
+          "cameraPermission": "Allow spot to access your camera to photograph cleaning issues and completed work.",
+          "photosPermission": false,
           "microphonePermission": false
         }
-      ]
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow spot to verify your campus location when reporting or completing cleaning tasks."
+        }
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "bf04dc23-6ac4-4ccf-adcf-be6e6781c2bd"
+      }
+    },
+    "owner": "divyviradiya2"
   }
 }

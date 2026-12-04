@@ -10,4 +10,4 @@ function resolveApiUrl(): string {
 
 export const API_URL = resolveApiUrl();
 
-export const AppName = 'Campus Clean';
+export const AppName = 'spot';

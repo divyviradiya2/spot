@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { authMiddleware, requireRole } from '../middleware/auth.js';
-import { imageUrlSchema, parseUuidParam } from '../lib/validation.js';
+import { gpsCaptureSchema, imageUrlSchema, parseUuidParam } from '../lib/validation.js';
 import * as reports from '../services/reports.js';
 
 export const studentRouter = Router();
@@ -10,7 +10,8 @@ studentRouter.use(authMiddleware, requireRole('student'));
 const createReportSchema = z.object({
   locationId: z.string().uuid('A valid location id is required'),
   description: z.string().trim().min(5, 'Describe the issue in at least 5 characters').max(2000),
-  imageUrl: imageUrlSchema
+  imageUrl: imageUrlSchema,
+  gps: gpsCaptureSchema
 });
 
 studentRouter.get('/locations', async (_req: Request, res: Response, next: NextFunction) => {
@@ -27,7 +28,8 @@ studentRouter.post('/reports', async (req: Request, res: Response, next: NextFun
     const report = await reports.createReport(req.user!.id, {
       locationId: body.locationId,
       description: body.description,
-      imageUrl: body.imageUrl
+      imageUrl: body.imageUrl,
+      gps: body.gps
     });
     res.status(201).json({ report });
   } catch (err) {

@@ -1,31 +1,89 @@
 import { query, queryOne, withTransaction, lockReport, type Row } from '../lib/db.js';
 import { AppError } from '../lib/errors.js';
+import {
+  assertReliableGps,
+  haversineDistanceMeters,
+  MAX_STUDENT_GPS_ACCURACY_M,
+  type GpsCapture
+} from '../lib/geo.js';
+import { analyzeReportImageAsync } from './ai.js';
 import { TIMELINE_COMPUTED_COLUMNS, TIMELINE_JOINS } from './timeline.js';
 
 export type Report = Row;
 
 export async function listLocations() {
-  return query<Row>('SELECT id, name, description FROM locations ORDER BY name COLLATE "C"');
+  return query<Row>(
+    `SELECT id, name, description, latitude, longitude, allowed_radius_m, created_at, updated_at
+     FROM locations
+     ORDER BY name COLLATE "C"`
+  );
 }
 
-export type CreateReportInput = { locationId: string; description: string; imageUrl: string };
+export type CreateReportInput = {
+  locationId: string;
+  description: string;
+  imageUrl: string;
+  gps: GpsCapture;
+};
 
 export async function createReport(studentId: string, input: CreateReportInput) {
-  const location = await queryOne('SELECT id FROM locations WHERE id = $1', [input.locationId]);
+  const location = await queryOne<Row>(
+    'SELECT id, name, latitude, longitude, allowed_radius_m FROM locations WHERE id = $1',
+    [input.locationId]
+  );
   if (!location) throw AppError.badRequest('Unknown location');
 
+  if (location.latitude == null || location.longitude == null) {
+    throw AppError.badRequest(
+      'This location does not have GPS coordinates configured yet. Ask a contractor to set its coordinates.'
+    );
+  }
+
+  const capturedAt = assertReliableGps(input.gps, MAX_STUDENT_GPS_ACCURACY_M);
+  const distanceM = haversineDistanceMeters(
+    input.gps.latitude,
+    input.gps.longitude,
+    Number(location.latitude),
+    Number(location.longitude)
+  );
+  const allowedRadiusM = Number(location.allowed_radius_m ?? 50);
+  if (distanceM > allowedRadiusM) {
+    throw AppError.badRequest(
+      `You are ${Math.round(distanceM)}m away from ${String(location.name)}. Move within ${allowedRadiusM}m of the location to submit a report.`
+    );
+  }
+
   const inserted = await queryOne<Row>(
-    `INSERT INTO reports (student_id, location_id, description, image_url, status)
-     VALUES ($1, $2, $3, $4, 'pending') RETURNING id`,
-    [studentId, input.locationId, input.description.trim(), input.imageUrl]
+    `INSERT INTO reports (
+       student_id, location_id, description, image_url, status,
+       reported_latitude, reported_longitude, gps_accuracy_m, gps_captured_at,
+       ai_analysis_status
+     )
+     VALUES ($1, $2, $3, $4, 'pending', $5, $6, $7, $8, 'processing')
+     RETURNING id`,
+    [
+      studentId,
+      input.locationId,
+      input.description.trim(),
+      input.imageUrl,
+      input.gps.latitude,
+      input.gps.longitude,
+      input.gps.accuracyM,
+      capturedAt.toISOString()
+    ]
   );
   if (!inserted) throw new Error('Failed to insert report');
-  return getReportById(inserted.id as string);
+
+  const reportId = inserted.id as string;
+  void analyzeReportImageAsync(reportId, input.imageUrl);
+  return getReportById(reportId);
 }
 
 export async function getReportById(reportId: string) {
   return queryOne<Row>(
     `SELECT r.*, l.name AS location_name, l.description AS location_description,
+            l.latitude AS location_latitude, l.longitude AS location_longitude,
+            l.allowed_radius_m AS location_allowed_radius_m,
             u.name AS student_name,
             w.name AS worker_name,
             ws.image_url AS last_image_url,

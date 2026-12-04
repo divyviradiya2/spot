@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AuthState } from '@/types';
 
-const KEY = 'campus-clean.auth';
+const KEY = 'spot.auth';
 
 export async function getAuth(): Promise<AuthState | null> {
   try {

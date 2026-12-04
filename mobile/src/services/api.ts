@@ -1,10 +1,14 @@
 import { Platform } from 'react-native';
-import { File, UploadTask, UploadType } from 'expo-file-system';
+import { File, Paths, UploadTask, UploadType } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import * as Sharing from 'expo-sharing';
 import { API_URL } from '@/constants';
 import type {
   AuthState,
   CompletedWorkerTask,
+  ExportPreset,
+  ExportPreview,
+  GpsCapture,
   Location,
   Report,
   ReportDetail,
@@ -118,7 +122,10 @@ export const api = {
   getLocations(auth: string) {
     return request<{ locations: Location[] }>('/students/locations', { auth });
   },
-  createReport(auth: string, body: { locationId: string; description: string; imageUrl: string }) {
+  createReport(
+    auth: string,
+    body: { locationId: string; description: string; imageUrl: string; gps: GpsCapture }
+  ) {
     return request<{ report: Report }>('/students/reports', { method: 'POST', body, auth });
   },
   myReports(auth: string) {
@@ -171,6 +178,89 @@ export const api = {
       auth
     });
   },
+  contractorLocations(auth: string) {
+    return request<{ locations: Location[] }>('/contractors/locations', { auth });
+  },
+  createLocation(
+    auth: string,
+    body: {
+      name: string;
+      description?: string | null;
+      latitude: number;
+      longitude: number;
+      allowedRadiusM: number;
+    }
+  ) {
+    return request<{ location: Location }>('/contractors/locations', {
+      method: 'POST',
+      body,
+      auth
+    });
+  },
+  updateLocation(
+    auth: string,
+    locationId: string,
+    body: {
+      name: string;
+      description?: string | null;
+      latitude: number;
+      longitude: number;
+      allowedRadiusM: number;
+    }
+  ) {
+    return request<{ location: Location }>(`/contractors/locations/${locationId}`, {
+      method: 'PATCH',
+      body,
+      auth
+    });
+  },
+  exportPreview(
+    auth: string,
+    params: { preset: ExportPreset; startDate?: string; endDate?: string }
+  ) {
+    const qs = new URLSearchParams({ preset: params.preset });
+    if (params.startDate) qs.set('startDate', params.startDate);
+    if (params.endDate) qs.set('endDate', params.endDate);
+    return request<ExportPreview>(`/contractors/exports/preview?${qs.toString()}`, { auth });
+  },
+  async downloadAndShareExport(
+    auth: string,
+    format: 'csv' | 'pdf',
+    params: { preset: ExportPreset; startDate?: string; endDate?: string }
+  ): Promise<void> {
+    const qs = new URLSearchParams({ preset: params.preset });
+    if (params.startDate) qs.set('startDate', params.startDate);
+    if (params.endDate) qs.set('endDate', params.endDate);
+    const url = `${API_URL}/contractors/exports/${format}?${qs.toString()}`;
+    const filename = `spot-reports-${params.preset}.${format}`;
+
+    if (Platform.OS === 'web') {
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${auth}` } });
+      if (!res.ok) throw new ApiError(res.status, `Export failed (${res.status})`);
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(blobUrl);
+      return;
+    }
+
+    const destFile = new File(Paths.cache, filename);
+    const downloaded = await File.downloadFileAsync(url, destFile, {
+      headers: { Authorization: `Bearer ${auth}` },
+      idempotent: true
+    });
+    const canShare = await Sharing.isAvailableAsync();
+    if (!canShare) {
+      throw new ApiError(0, `Saved export to ${downloaded.uri}`);
+    }
+    await Sharing.shareAsync(downloaded.uri, {
+      mimeType: format === 'csv' ? 'text/csv' : 'application/pdf',
+      dialogTitle: `Share ${format.toUpperCase()} Report`
+    });
+  },
 
   // Worker
   workerTasks(auth: string) {
@@ -185,7 +275,11 @@ export const api = {
       auth
     });
   },
-  submitWork(auth: string, reportId: string, body: { imageUrl: string; description?: string }) {
+  submitWork(
+    auth: string,
+    reportId: string,
+    body: { imageUrl: string; description?: string; gps?: GpsCapture }
+  ) {
     return request<{ status: WorkerTaskStatus }>(`/workers/task/${reportId}/submit`, {
       method: 'POST',
       body,

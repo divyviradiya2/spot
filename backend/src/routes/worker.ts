@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { authMiddleware, requireRole } from '../middleware/auth.js';
-import { imageUrlSchema, parseUuidParam } from '../lib/validation.js';
+import { gpsCaptureSchema, imageUrlSchema, parseUuidParam } from '../lib/validation.js';
 import * as worker from '../services/worker.js';
 
 export const workerRouter = Router();
@@ -9,7 +9,8 @@ workerRouter.use(authMiddleware, requireRole('worker'));
 
 const submitWorkSchema = z.object({
   imageUrl: imageUrlSchema,
-  description: z.string().max(2000).optional()
+  description: z.string().max(2000).optional(),
+  gps: gpsCaptureSchema.optional()
 });
 
 // All tasks assigned to this worker (active + completed).

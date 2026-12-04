@@ -5,6 +5,7 @@ import { TIMELINE_COLUMNS, TIMELINE_COMPUTED_COLUMNS, TIMELINE_JOINS } from './t
 const ALLOWED_TASK_FILTERS = new Set([
   'all',
   'pending',
+  'manual_review',
   'approved',
   'assigned',
   'in_progress',
@@ -17,7 +18,12 @@ const ALLOWED_TASK_FILTERS = new Set([
 export async function listIncomingReports() {
   return query<Row>(
     `SELECT r.id, r.status, r.description, r.image_url, r.created_at,
+            r.reported_latitude, r.reported_longitude, r.gps_accuracy_m, r.gps_captured_at,
+            r.ai_analysis_status, r.ai_trash_detected, r.ai_trash_category, r.ai_waste_type,
+            r.ai_estimated_quantity, r.ai_manual_review_required, r.ai_manual_review_reason,
             l.name AS location_name, l.description AS location_description,
+            l.latitude AS location_latitude, l.longitude AS location_longitude,
+            l.allowed_radius_m AS location_allowed_radius_m,
             ${TIMELINE_COLUMNS}
      FROM reports r
      JOIN locations l ON l.id = r.location_id
@@ -103,11 +109,16 @@ export async function listAvailableWorkers() {
 export async function getContractorTask(contractorId: string, reportId: string) {
   const report = await queryOne<Row>(
     `SELECT r.*, l.name AS location_name, l.description AS location_description,
+            l.latitude AS location_latitude, l.longitude AS location_longitude,
+            l.allowed_radius_m AS location_allowed_radius_m,
             w.name AS worker_name,
             pws.id AS latest_submission_id,
             pws.image_url AS latest_submission_image,
             pws.description AS latest_submission_description,
             pws.submitted_at AS latest_submission_at,
+            pws.worker_latitude AS latest_submission_latitude,
+            pws.worker_longitude AS latest_submission_longitude,
+            pws.gps_accuracy_m AS latest_submission_gps_accuracy_m,
             aws.image_url AS approved_submission_image,
             aws.description AS approved_submission_description,
             aws.approved_at AS approved_submission_at,
@@ -116,7 +127,7 @@ export async function getContractorTask(contractorId: string, reportId: string) 
      JOIN locations l ON l.id = r.location_id
      LEFT JOIN users w ON w.id = r.assigned_worker_id
      LEFT JOIN LATERAL (
-       SELECT id, image_url, description, submitted_at
+       SELECT id, image_url, description, submitted_at, worker_latitude, worker_longitude, gps_accuracy_m
        FROM work_submissions
        WHERE report_id = r.id AND status = 'pending'
        ORDER BY submitted_at DESC LIMIT 1
@@ -169,6 +180,9 @@ export async function listContractorTasks(contractorId: string, status?: string)
   } else if (status === 'pending') {
     whereClause = `WHERE r.status = 'pending'`;
     params = [];
+  } else if (status === 'manual_review') {
+    whereClause = `WHERE (r.status = 'pending' OR r.contractor_id = $1) AND r.ai_manual_review_required = TRUE`;
+    params = [contractorId];
   } else if (status === undefined) {
     whereClause = `WHERE r.contractor_id = $1 AND r.status IN ('approved', 'assigned', 'in_progress', 'work_submitted')`;
     params = [contractorId];
@@ -179,7 +193,12 @@ export async function listContractorTasks(contractorId: string, status?: string)
 
   return query<Row>(
     `SELECT r.id, r.status, r.description, r.image_url, r.created_at, r.updated_at,
+            r.reported_latitude, r.reported_longitude, r.gps_accuracy_m, r.gps_captured_at,
+            r.ai_analysis_status, r.ai_trash_detected, r.ai_trash_category, r.ai_waste_type,
+            r.ai_estimated_quantity, r.ai_manual_review_required, r.ai_manual_review_reason,
             l.name AS location_name, l.description AS location_description,
+            l.latitude AS location_latitude, l.longitude AS location_longitude,
+            l.allowed_radius_m AS location_allowed_radius_m,
             w.name AS worker_name,
             CASE WHEN ws.id IS NOT NULL THEN json_build_object(
               'id', ws.id,
@@ -284,4 +303,54 @@ export async function reviewSubmission(
     );
   });
   return getContractorTask(contractorId, reportId);
+}
+
+export async function listContractorLocations() {
+  return query<Row>(
+    `SELECT id, name, description, latitude, longitude, allowed_radius_m, created_at, updated_at
+     FROM locations
+     ORDER BY name COLLATE "C"`
+  );
+}
+
+export type LocationUpsertInput = {
+  name: string;
+  description?: string | null;
+  latitude: number;
+  longitude: number;
+  allowedRadiusM: number;
+};
+
+export async function createLocation(input: LocationUpsertInput) {
+  const row = await queryOne<Row>(
+    `INSERT INTO locations (name, description, latitude, longitude, allowed_radius_m)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING id, name, description, latitude, longitude, allowed_radius_m, created_at, updated_at`,
+    [input.name.trim(), input.description?.trim() || null, input.latitude, input.longitude, input.allowedRadiusM]
+  );
+  return row;
+}
+
+export async function updateLocation(locationId: string, input: LocationUpsertInput) {
+  const row = await queryOne<Row>(
+    `UPDATE locations
+     SET name = $2,
+         description = $3,
+         latitude = $4,
+         longitude = $5,
+         allowed_radius_m = $6,
+         updated_at = NOW()
+     WHERE id = $1
+     RETURNING id, name, description, latitude, longitude, allowed_radius_m, created_at, updated_at`,
+    [
+      locationId,
+      input.name.trim(),
+      input.description?.trim() || null,
+      input.latitude,
+      input.longitude,
+      input.allowedRadiusM
+    ]
+  );
+  if (!row) throw AppError.notFound('Location not found');
+  return row;
 }

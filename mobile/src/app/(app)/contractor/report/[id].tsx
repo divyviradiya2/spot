@@ -19,6 +19,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError } from '@/services/api';
 import type { Task, Worker } from '@/types';
 import {
+  AiAnalysisSection,
+  DirectionsButton,
   ErrorView,
   GroupedRow,
   GroupedSection,
@@ -216,9 +218,16 @@ export default function ContractorReportDetail() {
               </GroupedRow>
 
               <GroupedRow>
-                <View style={{ gap: 4 }}>
-                  <Text style={styles.fieldLabel}>Issue Description</Text>
-                  <Text style={styles.bodyText}>{task.description}</Text>
+                <View style={{ gap: 8 }}>
+                  <View style={{ gap: 4 }}>
+                    <Text style={styles.fieldLabel}>Issue Description</Text>
+                    <Text style={styles.bodyText}>{task.description}</Text>
+                  </View>
+                  <DirectionsButton
+                    latitude={task.reported_latitude}
+                    longitude={task.reported_longitude}
+                    label={task.location_name}
+                  />
                 </View>
               </GroupedRow>
 
@@ -232,6 +241,10 @@ export default function ContractorReportDetail() {
               ) : null}
             </GroupedSection>
 
+            <View style={{ marginTop: 12 }}>
+              <AiAnalysisSection data={task} />
+            </View>
+
             {/* Cleaning Submission / Verified Photo */}
             {task.status === 'work_submitted' && pendingSubmissionImage ? (
               <>
@@ -244,6 +257,11 @@ export default function ContractorReportDetail() {
                         <Text style={styles.submissionTitle}>Awaiting Verification</Text>
                         {pendingSubmissionNote ? (
                           <Text style={styles.bodyText}>{pendingSubmissionNote}</Text>
+                        ) : null}
+                        {task.latest_submission_gps_accuracy_m != null ? (
+                          <Text style={styles.locationSub}>
+                            Worker GPS verified (±{Math.round(Number(task.latest_submission_gps_accuracy_m))}m)
+                          </Text>
                         ) : null}
                       </View>
                     </View>

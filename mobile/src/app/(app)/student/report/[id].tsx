@@ -8,6 +8,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError } from '@/services/api';
 import type { ReportDetail } from '@/types';
 import {
+  AiAnalysisSection,
+  DirectionsButton,
   ErrorView,
   GroupedRow,
   GroupedSection,
@@ -53,6 +55,14 @@ export default function StudentReportDetail() {
   useEffect(() => {
     load(false);
   }, [load]);
+
+  useEffect(() => {
+    if (data?.ai_analysis_status !== 'processing') return;
+    const t = setTimeout(() => {
+      void load(false);
+    }, 3500);
+    return () => clearTimeout(t);
+  }, [data?.ai_analysis_status, load]);
 
   const hasVerifiedResult = Boolean(data?.status === 'completed' && data?.last_image_url);
 
@@ -116,9 +126,16 @@ export default function StudentReportDetail() {
             </GroupedRow>
 
             <GroupedRow>
-              <View style={{ gap: 4 }}>
-                <Text style={styles.fieldLabel}>Issue Description</Text>
-                <Text style={styles.bodyText}>{data.description}</Text>
+              <View style={{ gap: 8 }}>
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.fieldLabel}>Issue Description</Text>
+                  <Text style={styles.bodyText}>{data.description}</Text>
+                </View>
+                <DirectionsButton
+                  latitude={data.reported_latitude}
+                  longitude={data.reported_longitude}
+                  label={data.location_name}
+                />
               </View>
             </GroupedRow>
 
@@ -131,6 +148,10 @@ export default function StudentReportDetail() {
               </GroupedRow>
             ) : null}
           </GroupedSection>
+
+          <View style={{ marginTop: 12 }}>
+            <AiAnalysisSection data={data} />
+          </View>
 
           {hasVerifiedResult ? (
             <>

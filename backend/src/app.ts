@@ -13,8 +13,16 @@ import { imageRouter, publicImagesRouter } from './routes/image.js';
 
 export const app = express();
 
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
-app.use(cors({ origin: true }));
+app.use((_req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
+app.use(cors({ origin: config.corsOrigins ?? true }));
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/health', (_req: Request, res: Response) => {
