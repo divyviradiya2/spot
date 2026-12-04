@@ -14,8 +14,9 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError } from '@/services/api';
-import type { ExportPreset, ExportPreview } from '@/types';
+import type { ExportPreset, ExportPreview, ReportStatus } from '@/types';
 import {
+  EmptyState,
   GroupedRow,
   GroupedSection,
   PrimaryButton,
@@ -23,6 +24,7 @@ import {
   SecondaryButton,
   SectionHeader,
   Spinner,
+  StatusIndicator,
   palette,
   useHeaderInset
 } from '@/components/ui';
@@ -33,8 +35,29 @@ const PRESETS: { value: ExportPreset; label: string }[] = [
   { value: 'last_week', label: 'Last week' },
   { value: 'last_month', label: 'Last month' },
   { value: 'this_month', label: 'This month' },
-  { value: 'custom', label: 'Custom range' }
+  { value: 'custom', label: 'Custom' }
 ];
+
+const STATUS_ORDER: ReportStatus[] = [
+  'pending',
+  'approved',
+  'assigned',
+  'in_progress',
+  'work_submitted',
+  'completed',
+  'rejected'
+];
+
+function formatDuration(mins: number | null | undefined): string {
+  if (mins == null || !Number.isFinite(mins)) return '—';
+  if (mins < 60) return `${Math.round(mins)}m`;
+  const hrs = Math.floor(mins / 60);
+  const rem = Math.round(mins % 60);
+  if (hrs < 24) return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  const remH = hrs % 24;
+  return remH > 0 ? `${days}d ${remH}h` : `${days}d`;
+}
 
 export default function ContractorExportsScreen() {
   const { auth } = useAuth();
@@ -50,7 +73,10 @@ export default function ContractorExportsScreen() {
   const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null);
 
   const loadPreview = useCallback(async () => {
-    if (preset === 'custom' && (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate))) {
+    if (
+      preset === 'custom' &&
+      (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate))
+    ) {
       return;
     }
     setLoading(true);
@@ -62,7 +88,7 @@ export default function ContractorExportsScreen() {
       });
       setPreview(res);
     } catch (e) {
-      Alert.alert('Preview Error', e instanceof ApiError ? e.message : 'Could not load export preview.');
+      Alert.alert('Preview Error', e instanceof ApiError ? e.message : 'Could not load report summary.');
     } finally {
       setLoading(false);
     }
@@ -73,7 +99,10 @@ export default function ContractorExportsScreen() {
   }, [loadPreview]);
 
   async function handleExport(format: 'csv' | 'pdf') {
-    if (preset === 'custom' && (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate))) {
+    if (
+      preset === 'custom' &&
+      (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate))
+    ) {
       Alert.alert('Invalid Dates', 'Enter valid YYYY-MM-DD start and end dates.');
       return;
     }
@@ -85,15 +114,22 @@ export default function ContractorExportsScreen() {
         endDate: preset === 'custom' ? endDate : undefined
       });
     } catch (e) {
-      Alert.alert('Export Failed', e instanceof ApiError ? e.message : `Could not export ${format.toUpperCase()}.`);
+      Alert.alert(
+        'Export Failed',
+        e instanceof ApiError ? e.message : `Could not export ${format.toUpperCase()}.`
+      );
     } finally {
       setExporting(null);
     }
   }
 
+  const analytics = preview?.analytics;
+  const activeStatuses = STATUS_ORDER.filter((s) => (preview?.byStatus?.[s] ?? 0) > 0);
+
   return (
     <Screen
       title="Reports & Export"
+      subtitle={preview ? `${preview.period.startDate} – ${preview.period.endDate}` : 'Asia/Kolkata'}
       left={
         <Pressable onPress={() => router.back()} hitSlop={10} style={styles.backBtn}>
           <Ionicons name="chevron-back" size={22} color={palette.accent} />
@@ -103,121 +139,149 @@ export default function ContractorExportsScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: headerInset, paddingBottom: 48 + insets.bottom }
+          { paddingTop: headerInset, paddingBottom: 108 + insets.bottom }
         ]}
         keyboardShouldPersistTaps="handled"
       >
-        <SectionHeader title="Reporting Period (Asia/Kolkata)" />
-        <View style={styles.presetGrid}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterStrip}
+        >
           {PRESETS.map((p) => {
             const active = preset === p.value;
             return (
               <Pressable
                 key={p.value}
                 onPress={() => setPreset(p.value)}
-                style={[styles.presetChip, active && styles.presetChipActive]}
+                style={[styles.chip, active && styles.chipActive]}
               >
-                <Text style={[styles.presetText, active && styles.presetTextActive]}>
-                  {p.label}
-                </Text>
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{p.label}</Text>
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
 
         {preset === 'custom' ? (
-          <View style={styles.customRow}>
-            <TextInput
-              style={[styles.input, { flex: 1 }]}
-              placeholder="Start (YYYY-MM-DD)"
-              placeholderTextColor={palette.textTertiary}
-              value={startDate}
-              onChangeText={setStartDate}
-              autoCapitalize="none"
-            />
-            <TextInput
-              style={[styles.input, { flex: 1 }]}
-              placeholder="End (YYYY-MM-DD)"
-              placeholderTextColor={palette.textTertiary}
-              value={endDate}
-              onChangeText={setEndDate}
-              autoCapitalize="none"
-            />
+          <View style={styles.customCard}>
+            <View style={styles.customField}>
+              <Text style={styles.customLabel}>From</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="YYYY-MM-DD"
+                placeholderTextColor={palette.textTertiary}
+                value={startDate}
+                onChangeText={setStartDate}
+                autoCapitalize="none"
+              />
+            </View>
+            <View style={styles.customField}>
+              <Text style={styles.customLabel}>To</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="YYYY-MM-DD"
+                placeholderTextColor={palette.textTertiary}
+                value={endDate}
+                onChangeText={setEndDate}
+                autoCapitalize="none"
+              />
+            </View>
           </View>
         ) : null}
 
-        <SectionHeader title="Summary" />
-        {loading ? (
+        {loading && !preview ? (
           <Spinner label="Loading period summary…" />
-        ) : preview ? (
+        ) : !preview ? (
+          <EmptyState
+            icon="document-text-outline"
+            title="Select a Period"
+            body="Choose a reporting period above to preview and export reports."
+          />
+        ) : (
           <>
-            <GroupedSection>
-              <GroupedRow>
-                <View style={styles.kvRow}>
-                  <Text style={styles.kvLabel}>Date Range</Text>
-                  <Text style={styles.kvVal}>
-                    {preview.period.startDate} → {preview.period.endDate}
-                  </Text>
-                </View>
-              </GroupedRow>
-              <GroupedRow>
-                <View style={styles.kvRow}>
-                  <Text style={styles.kvLabel}>Total Reports</Text>
-                  <Text style={styles.kvVal}>{preview.total}</Text>
-                </View>
-              </GroupedRow>
-              {preview.analytics ? (
-                <>
-                  <GroupedRow>
-                    <View style={styles.kvRow}>
-                      <Text style={styles.kvLabel}>Verified / Billed</Text>
-                      <Text style={styles.kvVal}>
-                        {preview.analytics.completed} ({preview.analytics.completionRatePct}%)
-                      </Text>
-                    </View>
-                  </GroupedRow>
-                  <GroupedRow>
-                    <View style={styles.kvRow}>
-                      <Text style={styles.kvLabel}>Work Rework</Text>
-                      <Text style={styles.kvVal}>{preview.analytics.totalWorkRejections}</Text>
-                    </View>
-                  </GroupedRow>
-                  {preview.analytics.totalWeightMaxKg > 0 ? (
-                    <GroupedRow>
+            {/* 2x2 KPI Grid */}
+            <View style={styles.kpiGrid}>
+              <View style={styles.kpiCard}>
+                <Text style={styles.kpiLabel}>Total Reports</Text>
+                <Text style={styles.kpiValue}>{preview.total}</Text>
+              </View>
+              <View style={styles.kpiCard}>
+                <Text style={styles.kpiLabel}>Verified / Billed</Text>
+                <Text style={styles.kpiValue}>
+                  {analytics ? `${analytics.completed} (${analytics.completionRatePct}%)` : '—'}
+                </Text>
+              </View>
+              <View style={styles.kpiCard}>
+                <Text style={styles.kpiLabel}>Avg Resolution</Text>
+                <Text style={styles.kpiValue}>
+                  {formatDuration(analytics?.avgResolutionMinutes)}
+                </Text>
+              </View>
+              <View style={styles.kpiCard}>
+                <Text style={styles.kpiLabel}>Est. Waste</Text>
+                <Text style={styles.kpiValue}>
+                  {analytics && analytics.totalWeightMaxKg > 0
+                    ? `${analytics.totalWeightMinKg}–${analytics.totalWeightMaxKg} kg`
+                    : '—'}
+                </Text>
+              </View>
+            </View>
+
+            {activeStatuses.length > 0 ? (
+              <>
+                <SectionHeader title="Status Breakdown" />
+                <GroupedSection>
+                  {activeStatuses.map((s) => (
+                    <GroupedRow key={s}>
                       <View style={styles.kvRow}>
-                        <Text style={styles.kvLabel}>Est. Waste Weight</Text>
-                        <Text style={styles.kvVal}>
-                          {preview.analytics.totalWeightMinKg}–{preview.analytics.totalWeightMaxKg} kg
-                        </Text>
+                        <StatusIndicator status={s} compact />
+                        <Text style={styles.kvCount}>{preview.byStatus[s]}</Text>
                       </View>
                     </GroupedRow>
-                  ) : null}
-                </>
-              ) : null}
-              {Object.keys(preview.byStatus).length > 0 ? (
-                <GroupedRow>
-                  <Text style={styles.breakdownText}>
-                    {Object.entries(preview.byStatus)
-                      .map(([k, v]) => `${k}: ${v}`)
-                      .join(' · ')}
-                  </Text>
-                </GroupedRow>
-              ) : null}
-            </GroupedSection>
+                  ))}
+                </GroupedSection>
+              </>
+            ) : null}
 
-            {preview.analytics?.locationStats?.length ? (
+            {analytics?.locationStats?.length ? (
               <>
                 <SectionHeader title="Top Locations" />
                 <GroupedSection>
-                  {preview.analytics.locationStats.slice(0, 5).map((loc) => (
+                  {analytics.locationStats.slice(0, 6).map((loc) => (
                     <GroupedRow key={loc.locationName}>
                       <View style={styles.kvRow}>
-                        <Text style={[styles.kvLabel, { flex: 1 }]} numberOfLines={1}>
-                          {loc.locationName}
-                        </Text>
-                        <Text style={styles.kvVal}>
-                          {loc.total} ({loc.completed} verified)
-                        </Text>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={styles.rowTitle} numberOfLines={1}>
+                            {loc.locationName}
+                          </Text>
+                          <Text style={styles.rowSub}>
+                            {loc.completed} verified · {loc.active} active · {loc.rejected} rejected
+                          </Text>
+                        </View>
+                        <Text style={styles.kvCount}>{loc.total}</Text>
+                      </View>
+                    </GroupedRow>
+                  ))}
+                </GroupedSection>
+              </>
+            ) : null}
+
+            {analytics?.workerStats?.length ? (
+              <>
+                <SectionHeader title="Worker Billing Summary" />
+                <GroupedSection>
+                  {analytics.workerStats.map((w) => (
+                    <GroupedRow key={w.workerName}>
+                      <View style={styles.kvRow}>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={styles.rowTitle} numberOfLines={1}>
+                            {w.workerName}
+                          </Text>
+                          <Text style={styles.rowSub}>
+                            {w.assigned} assigned · {w.workRejections} rework
+                          </Text>
+                        </View>
+                        <Text style={styles.kvCount}>{w.completed} verified</Text>
                       </View>
                     </GroupedRow>
                   ))}
@@ -225,23 +289,32 @@ export default function ContractorExportsScreen() {
               </>
             ) : null}
           </>
-        ) : null}
-
-        <View style={styles.actions}>
-          <PrimaryButton
-            label="Export PDF Report"
-            onPress={() => handleExport('pdf')}
-            loading={exporting === 'pdf'}
-            disabled={exporting !== null}
-          />
-          <SecondaryButton
-            label="Export CSV Spreadsheet"
-            onPress={() => handleExport('csv')}
-            loading={exporting === 'csv'}
-            disabled={exporting !== null}
-          />
-        </View>
+        )}
       </ScrollView>
+
+      <View
+        pointerEvents="box-none"
+        style={[styles.floatingBar, { bottom: Math.max(insets.bottom, 12) + 8 }]}
+      >
+        <View style={styles.floatingRow}>
+          <View style={{ flex: 1 }}>
+            <SecondaryButton
+              label="Export CSV"
+              onPress={() => handleExport('csv')}
+              loading={exporting === 'csv'}
+              disabled={exporting !== null}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <PrimaryButton
+              label="Export PDF"
+              onPress={() => handleExport('pdf')}
+              loading={exporting === 'pdf'}
+              disabled={exporting !== null}
+            />
+          </View>
+        </View>
+      </View>
     </Screen>
   );
 }
@@ -249,22 +322,28 @@ export default function ContractorExportsScreen() {
 const styles = StyleSheet.create({
   backBtn: { paddingRight: 4, paddingVertical: 2 },
   content: { paddingHorizontal: 16 },
-  presetGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
-  presetChip: {
+  filterStrip: { gap: 8, paddingBottom: 14 },
+  chip: {
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 7,
     borderRadius: 9,
     backgroundColor: palette.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: palette.border
   },
-  presetChipActive: {
+  chipActive: {
     backgroundColor: palette.accentSoft,
     borderColor: palette.accent
   },
-  presetText: { fontSize: 13, fontWeight: '500', color: palette.textSecondary },
-  presetTextActive: { color: palette.accent, fontWeight: '600' },
-  customRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+  chipText: { fontSize: 13, fontWeight: '500', color: palette.textSecondary },
+  chipTextActive: { color: palette.accent, fontWeight: '600' },
+  customCard: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 14
+  },
+  customField: { flex: 1, gap: 4 },
+  customLabel: { fontSize: 12, fontWeight: '600', color: palette.textSecondary, paddingLeft: 2 },
   input: {
     backgroundColor: palette.surface,
     borderRadius: 10,
@@ -275,16 +354,36 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: palette.text
   },
-  errorBox: {
+  kpiGrid: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 10
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 6
   },
-  errorText: { flex: 1, fontSize: 13, color: palette.danger },
-  kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  kvLabel: { fontSize: 14, color: palette.textSecondary },
-  kvVal: { fontSize: 14, fontWeight: '600', color: palette.text },
-  breakdownText: { fontSize: 13, color: palette.textSecondary, lineHeight: 19 },
-  actions: { marginTop: 20, gap: 10 }
+  kpiCard: {
+    width: '48.4%',
+    backgroundColor: palette.surface,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.border,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 4
+  },
+  kpiLabel: { fontSize: 12, fontWeight: '500', color: palette.textSecondary },
+  kpiValue: { fontSize: 18, fontWeight: '700', color: palette.text, letterSpacing: -0.3 },
+  kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  kvCount: { fontSize: 14, fontWeight: '600', color: palette.text },
+  rowTitle: { fontSize: 15, fontWeight: '600', color: palette.text },
+  rowSub: { fontSize: 12, color: palette.textSecondary },
+  floatingBar: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    zIndex: 20
+  },
+  floatingRow: {
+    flexDirection: 'row',
+    gap: 10
+  }
 });

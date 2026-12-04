@@ -491,6 +491,55 @@ function formatWeight(r: Row): string {
   return `${r.ai_weight_min_kg ?? r.ai_weight_max_kg} kg`;
 }
 
+function formatStatusLabel(status: unknown): string {
+  switch (String(status)) {
+    case 'pending':
+      return 'Reported';
+    case 'approved':
+      return 'Approved';
+    case 'assigned':
+      return 'Worker Assigned';
+    case 'in_progress':
+      return 'Cleaning Started';
+    case 'work_submitted':
+      return 'Cleaning Completed';
+    case 'completed':
+      return 'Verified';
+    case 'rejected':
+      return 'Report Rejected';
+    default:
+      return String(status);
+  }
+}
+
+function formatWasteTypeLabel(wasteType: unknown): string {
+  if (!wasteType) return '';
+  const s = String(wasteType).toLowerCase();
+  if (s === 'dry') return 'Dry';
+  if (s === 'wet') return 'Wet';
+  if (s === 'mixed') return 'Mixed';
+  if (s === 'unknown') return 'Unspecified';
+  return String(wasteType);
+}
+
+function formatAiStatusLabel(status: unknown, manualRequired: unknown): string {
+  if (manualRequired) return 'Manual Review Required';
+  switch (String(status)) {
+    case 'completed':
+      return 'Verified by AI';
+    case 'processing':
+      return 'Analyzing';
+    case 'manual_review':
+      return 'Manual Review Required';
+    case 'failed':
+      return 'Manual Review Required';
+    case 'not_run':
+      return 'Not Analyzed';
+    default:
+      return 'Not Analyzed';
+  }
+}
+
 export function buildReportsCsv(rows: Row[]): string {
   const headers = [
     'Report ID',
@@ -547,14 +596,14 @@ export function buildReportsCsv(rows: Row[]): string {
         formatIstDateTime(r.started_at),
         formatIstDateTime(r.work_submitted_at),
         formatIstDateTime(r.completed_at),
-        r.status,
+        formatStatusLabel(r.status),
         r.worker_name ?? '',
         r.contractor_name ?? '',
         Number(r.work_rejection_count ?? 0),
         gpsCoords,
         trashDetected,
         r.ai_trash_category ?? '',
-        r.ai_waste_type ?? '',
+        formatWasteTypeLabel(r.ai_waste_type),
         formatDimensions(r),
         formatWeight(r),
         r.ai_estimated_quantity ?? '',
@@ -730,7 +779,7 @@ export async function buildReportsPdf(
         'Waste Type Mix',
         Object.keys(analytics.wasteTypes).length > 0
           ? Object.entries(analytics.wasteTypes)
-              .map(([k, v]) => `${k}: ${v}`)
+              .map(([k, v]) => `${formatWasteTypeLabel(k)}: ${v}`)
               .join('  ·  ')
           : 'No AI waste classification in period'
       ]
@@ -817,102 +866,138 @@ export async function buildReportsPdf(
     } else {
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
-        ensureSpace(doc, 98);
+        ensureSpace(doc, 132);
 
-        const startY = doc.y;
+        const cardTop = doc.y;
+        const headerH = 22;
+        const statusLabel = formatStatusLabel(r.status);
+        const statusColor =
+          r.status === 'completed'
+            ? '#15803D'
+            : r.status === 'rejected'
+              ? '#DC2626'
+              : r.status === 'work_submitted'
+                ? '#007AFF'
+                : '#B45309';
+
+        // Card header strip
+        doc.rect(LEFT, cardTop, CONTENT_WIDTH, headerH).fill('#F2F2F7');
         doc
           .font('Helvetica-Bold')
           .fontSize(9.5)
           .fillColor('#1C1C1E')
-          .text(`${i + 1}. ${String(r.location_name)}`, LEFT, startY, {
-            width: CONTENT_WIDTH - 110,
-            continued: false
+          .text(`${i + 1}. ${String(r.location_name)}`, LEFT + 10, cardTop + 6, {
+            width: CONTENT_WIDTH - 140,
+            lineBreak: false,
+            ellipsis: true
           });
         doc
           .font('Helvetica-Bold')
-          .fontSize(8)
-          .fillColor(r.status === 'completed' ? '#15803D' : r.status === 'rejected' ? '#DC2626' : '#007AFF')
-          .text(String(r.status).toUpperCase(), LEFT + CONTENT_WIDTH - 105, startY + 1, {
-            width: 105,
-            align: 'right'
+          .fontSize(8.5)
+          .fillColor(statusColor)
+          .text(statusLabel, LEFT + CONTENT_WIDTH - 130, cardTop + 6.5, {
+            width: 120,
+            align: 'right',
+            lineBreak: false
           });
 
-        doc.y = Math.max(doc.y, startY + 14);
+        doc.y = cardTop + headerH + 8;
+        const bodyLeft = LEFT + 10;
+        const bodyW = CONTENT_WIDTH - 20;
 
-        doc
-          .font('Helvetica')
-          .fontSize(8)
-          .fillColor('#6E6E73')
-          .text(
-            `ID: ${r.id}  ·  Student: ${r.student_name}  ·  Submitted: ${formatIstDateTime(r.submitted_at)}`,
-            LEFT
-          );
-
+        // People & Issue description
         doc
           .font('Helvetica')
           .fontSize(8.5)
           .fillColor('#1C1C1E')
-          .text(String(r.description), LEFT, doc.y + 2, { width: CONTENT_WIDTH });
+          .text(String(r.description), bodyLeft, doc.y, { width: bodyW });
 
         doc
           .font('Helvetica')
           .fontSize(8)
           .fillColor('#6E6E73')
           .text(
-            `Contractor: ${r.contractor_name ?? '—'}  ·  Worker: ${r.worker_name ?? '—'}  ·  Completed: ${formatIstDateTime(r.completed_at) || '—'}  ·  Rework: ${Number(r.work_rejection_count ?? 0)}`,
-            LEFT,
-            doc.y + 2,
-            { width: CONTENT_WIDTH }
+            `Reported by ${r.student_name}  ·  Contractor: ${r.contractor_name ?? 'Unclaimed'}  ·  Worker: ${r.worker_name ?? 'Unassigned'}` +
+              (Number(r.work_rejection_count ?? 0) > 0
+                ? `  ·  Rework: ${Number(r.work_rejection_count)}x`
+                : ''),
+            bodyLeft,
+            doc.y + 3,
+            { width: bodyW }
           );
 
+        // Lifecycle Timestamps (human-readable milestones)
+        const milestones = [
+          r.submitted_at ? `Reported: ${formatIstDateTime(r.submitted_at)}` : null,
+          r.approved_at ? `Approved: ${formatIstDateTime(r.approved_at)}` : null,
+          r.assigned_at ? `Assigned: ${formatIstDateTime(r.assigned_at)}` : null,
+          r.started_at ? `Started: ${formatIstDateTime(r.started_at)}` : null,
+          r.work_submitted_at ? `Submitted: ${formatIstDateTime(r.work_submitted_at)}` : null,
+          r.completed_at ? `Verified: ${formatIstDateTime(r.completed_at)}` : null,
+          r.rejected_at ? `Rejected: ${formatIstDateTime(r.rejected_at)}` : null
+        ].filter(Boolean);
+
+        if (milestones.length > 0) {
+          doc
+            .font('Helvetica')
+            .fontSize(7.8)
+            .fillColor('#374151')
+            .text(milestones.join('   |   '), bodyLeft, doc.y + 3, { width: bodyW });
+        }
+
+        // AI Analysis (only meaningful fields, no raw enum noise)
+        const aiStatusText = formatAiStatusLabel(r.ai_analysis_status, r.ai_manual_review_required);
         const aiParts = [
-          `AI: ${r.ai_analysis_status ?? 'not_run'}`,
+          `Trash Analysis: ${aiStatusText}`,
           r.ai_trash_category ? `Category: ${r.ai_trash_category}` : null,
-          r.ai_waste_type ? `Type: ${r.ai_waste_type}` : null,
-          formatDimensions(r) ? `Size: ${formatDimensions(r)}` : null,
-          formatWeight(r) ? `Weight: ${formatWeight(r)}` : null,
-          r.ai_estimated_quantity ? `Qty: ${r.ai_estimated_quantity}` : null
+          r.ai_waste_type && r.ai_waste_type !== 'unknown'
+            ? `Type: ${formatWasteTypeLabel(r.ai_waste_type)}`
+            : null,
+          formatDimensions(r) ? `Est. Size: ${formatDimensions(r)}` : null,
+          formatWeight(r) ? `Est. Weight: ${formatWeight(r)}` : null,
+          r.ai_estimated_quantity ? `Qty: ${r.ai_estimated_quantity}` : null,
+          r.ai_confidence != null ? `Match: ${Math.round(Number(r.ai_confidence) * 100)}%` : null
         ]
           .filter(Boolean)
           .join('  ·  ');
 
         doc
           .font('Helvetica')
-          .fontSize(8)
-          .fillColor('#374151')
-          .text(aiParts, LEFT, doc.y + 2, { width: CONTENT_WIDTH });
+          .fontSize(7.8)
+          .fillColor('#4B5563')
+          .text(aiParts, bodyLeft, doc.y + 3, { width: bodyW });
 
         if (r.ai_description) {
           doc
             .font('Helvetica')
-            .fontSize(8)
+            .fontSize(7.8)
             .fillColor('#4B5563')
-            .text(`AI Summary: ${r.ai_description}`, LEFT, doc.y + 1, { width: CONTENT_WIDTH });
+            .text(`Summary: ${r.ai_description}`, bodyLeft, doc.y + 2, { width: bodyW });
         }
 
+        // Photo links
         doc
           .font('Helvetica')
-          .fontSize(7.5)
+          .fontSize(7.8)
           .fillColor('#007AFF')
-          .text('View Complaint Photo', LEFT, doc.y + 2, {
+          .text('View Complaint Photo', bodyLeft, doc.y + 4, {
             link: String(r.complaint_image_url),
             continued: Boolean(r.completion_image_url)
           });
         if (r.completion_image_url) {
-          doc.fillColor('#6E6E73').text('   |   ', { continued: true });
+          doc.fillColor('#8E8E93').text('   ·   ', { continued: true });
           doc.fillColor('#007AFF').text('View Completion Photo', {
             link: String(r.completion_image_url)
           });
         }
 
-        const sepY = doc.y + 6;
+        const cardBottom = doc.y + 8;
         doc
-          .moveTo(LEFT, sepY)
-          .lineTo(LEFT + CONTENT_WIDTH, sepY)
-          .lineWidth(0.5)
+          .roundedRect(LEFT, cardTop, CONTENT_WIDTH, cardBottom - cardTop, 4)
+          .lineWidth(0.6)
           .strokeColor('#E5E5EA')
           .stroke();
-        doc.y = sepY + 8;
+        doc.y = cardBottom + 10;
       }
     }
 
